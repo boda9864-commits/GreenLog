@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>그린로그 · GreenLog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="phone-shell" aria-label="그린로그 앱">
+    <!-- 상단 상태 표시줄 -->
+    <div class="status-bar" aria-hidden="true">
+      <span class="status-time">9:41</span>
+      <div class="status-icons">
+        <img src="/static/assets/icon-signal.svg" alt="" width="15" height="15" />
+        <img src="/static/assets/icon-wifi.svg" alt="" width="15" height="15" />
+        <img src="/static/assets/icon-battery.svg" alt="" width="15" height="15" />
+      </div>
+    </div>
+
+    <!-- 화면별 상단 바 -->
+    <header id="top-bar" class="top-bar"></header>
+
+    <!-- 화면 본문 -->
+    <section id="screen-body" class="screen-body"></section>
+
+    <!-- 하단 탭 메뉴 -->
+    <nav id="bottom-nav-wrap" class="bottom-nav-wrap" aria-label="하단 탭 메뉴">
+      <div class="bottom-nav-divider"></div>
+      <div class="bottom-tabs">
+        <button type="button" class="tab-btn active" data-tab="home" onclick="navigateTo('home')">
+          <span class="tab-icon-pill">
+            <img id="nav-icon-home" src="/static/assets/icon-home-active.svg" alt="" width="20" height="20" />
+          </span>
+          <span class="tab-label">홈</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="journal" onclick="navigateTo('journal')">
+          <span class="tab-icon-pill">
+            <img id="nav-icon-journal" src="/static/assets/icon-book.svg" alt="" width="20" height="20" />
+          </span>
+          <span class="tab-label">일지</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="inspect" onclick="openLatestInspection()">
+          <span class="tab-icon-pill">
+            <img id="nav-icon-inspect" src="/static/assets/icon-scan.svg" alt="" width="20" height="20" />
+          </span>
+          <span class="tab-label">AI 점검</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="community" onclick="navigateTo('community')">
+          <span class="tab-icon-pill">
+            <img id="nav-icon-community" src="/static/assets/icon-people.svg" alt="" width="20" height="20" />
+          </span>
+          <span class="tab-label">커뮤니티</span>
+        </button>
+      </div>
+      <div class="home-indicator" aria-hidden="true">
+        <div class="gesture-bar"></div>
+      </div>
+    </nav>
+
+    <!-- 숨겨진 실제 사진 업로드 input -->
+    <input id="photo-file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+
+    <!-- 모달 1: 시연용 사진 / 사진 선택 -->
+    <div id="photo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+      <div class="modal-card">
+        <p id="photo-modal-title" class="modal-title">시연용 사진</p>
+        <p class="modal-sub">예시 사진이 기록에 첨부되어 있어요. 직접 사진을 올릴 수도 있습니다.</p>
+        <img id="photo-modal-preview" class="demo-photo-img" src="/static/assets/log-1204-leaf.png" alt="첨부된 방울토마토 잎 사진" />
+        <button type="button" class="modal-secondary-btn" onclick="triggerFileUpload()">내 기기에서 다른 사진 선택</button>
+        <button type="button" class="modal-primary-btn" onclick="confirmPhotoModal()">확인</button>
+      </div>
+    </div>
+
+    <!-- 모달 2: 대화 미리보기 -->
+    <div id="chat-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <p id="chat-modal-title" class="modal-title">베란다농부</p>
+          <button type="button" class="modal-close-btn" onclick="closeChatModal()">닫기</button>
+        </div>
+        <p class="modal-sub">방울토마토 모임 · 실시간 DB 대화</p>
+        <div id="chat-messages-box" class="chat-messages-box"></div>
+        <form class="inline-form" onsubmit="submitChatMessage(event)">
+          <input id="chat-input" class="inline-input" type="text" placeholder="재배 경험이나 궁금한 점을 보내보세요" required />
+          <button type="submit" class="inline-submit">전송</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 모달 3: 경험 공유 글쓰기 -->
+    <div id="post-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="post-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <p id="post-modal-title" class="modal-title">경험 공유 글쓰기</p>
+          <button type="button" class="modal-close-btn" onclick="closePostModal()">닫기</button>
+        </div>
+        <p class="modal-sub">방울토마토를 키우며 발견한 변화나 질문을 나눠보세요.</p>
+        <form id="post-form" onsubmit="submitNewPost(event)" style="display: flex; flex-direction: column; gap: 10px;">
+          <input id="post-title-input" class="modal-field-input" type="text" placeholder="제목 (예: 잎 끝이 조금 마를 때)" required />
+          <textarea id="post-content-input" class="modal-field-textarea" placeholder="내용을 입력하세요." required></textarea>
+          <button type="submit" class="modal-primary-btn">게시하기</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="toast-banner" class="toast-banner"></div>
+  </main>
+
+  <script>
+    const state = {
+      bootstrap: {{ bootstrap | tojson }},
+      screen: "home",
+      authMode: "login",
+      authError: "",
+      authNotice: "",
+      authForm: {
+        loginEmail: "",
+        loginPassword: "",
+        signupNickname: "",
+        signupEmail: "",
+        signupCode: "",
+        signupPassword: "",
+        signupLocation: "베란다",
+        signupRegion: "",
+        signupCodeSent: false,
+        resetEmail: "",
+        resetCode: "",
+        resetNewPassword: "",
+        resetConfirmPassword: "",
+        resetCodeSent: false,
+      },
+      draft: {
+        logDate: "2026-12-04",
+        memo: "아래쪽 잎 가장자리가 노랗게 변했어요. 흙이 아직 촉촉해서 오늘은 물을 주지 않았어요.",
+        file: null,
+        previewUrl: "/static/assets/log-1204-leaf.png",
+        demoImagePath: "static/assets/log-1204-leaf.png",
+      },
+      inspectionView: null,
+      activeChatPeer: null,
+      openCommentPosts: new Set(),
+    };
+
+    const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatKoreanFullDate(isoDate) {
+      const [y, m, d] = (isoDate || "2026-12-04").split("-").map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      return `${y}년 ${m}월 ${d}일 (${WEEKDAYS[dt.getDay()]})`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast-banner");
+      el.textContent = msg;
+      el.classList.add("visible");
+      setTimeout(() => el.classList.remove("visible"), 2200);
+    }
+
+    function updateBottomNav(activeTab) {
+      const icons = {
+        home: ["icon-home.svg", "icon-home-active.svg"],
+        journal: ["icon-book.svg", "icon-book-active.svg"],
+        inspect: ["icon-scan.svg", "icon-scan-active.svg"],
+        community: ["icon-people.svg", "icon-people-active.svg"],
+      };
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const tab = btn.dataset.tab;
+        const isActive = tab === activeTab;
+        btn.classList.toggle("active", isActive);
+        const img = document.getElementById(`nav-icon-${tab}`);
+        if (img && icons[tab]) {
+          img.src = `/static/assets/${isActive ? icons[tab][1] : icons[tab][0]}`;
+        }
+      });
+    }
+
+    function navigateTo(screen) {
+      state.screen = screen;
+      render();
+      document.getElementById("screen-body").scrollTop = 0;
+    }
+
+    function openLatestInspection() {
+      const latest = state.bootstrap.latest_inspected_log;
+      if (!latest) {
+        navigateTo("record");
+        return;
+      }
+      state.inspectionView = {
+        saved: true,
+        logId: latest.id,
+        dateShortLabel: latest.short_date_label,
+        imageUrl: latest.image_url,
+        inspection: latest.inspection,
+      };
+      navigateTo("inspect");
+    }
+
+    function openLogInspection(logId) {
+      const target = state.bootstrap.logs.find((l) => l.id === logId);
+      if (!target || !target.inspection) return;
+      state.inspectionView = {
+        saved: true,
+        logId: target.id,
+        dateShortLabel: target.short_date_label,
+        imageUrl: target.image_url,
+        inspection: target.inspection,
+      };
+      navigateTo("inspect");
+    }
+
+    function renderTopBar() {
+      const topBar = document.getElementById("top-bar");
+      if (!state.bootstrap.authenticated) {
+        topBar.innerHTML = `
+          <div class="brand-symbol">
+            <img src="/static/assets/icon-leaf-white.svg" alt="" width="21" height="21" />
+          </div>
+          <span class="brand-title">그린로그</span>
+          <span class="header-pill header-pill-green">방울토마토 MVP</span>
+        `;
+        return;
+      }
+
+      if (state.screen === "home") {
+        topBar.innerHTML = `
+          <div class="brand-symbol">
+            <img src="/static/assets/icon-leaf-white.svg" alt="" width="21" height="21" />
+          </div>
+          <span class="brand-title">그린로그</span>
+          <button type="button" class="header-pill" onclick="navigateTo('journal')">재배 일지</button>
+          <button type="button" class="logout-pill" onclick="logout()" title="로그아웃">로그아웃</button>
+        `;
+      } else if (state.screen === "record") {
+        topBar.innerHTML = `
+          <button type="button" class="back-btn" aria-label="뒤로 가기" onclick="navigateTo('home')">
+            <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
+          </button>
+          <span class="header-center-title">기록 등록</span>
+          <span class="step-indicator">1 / 2</span>
+        `;
+      } else if (state.screen === "inspect") {
+        const backTarget = state.inspectionView && !state.inspectionView.saved ? "record" : "journal";
+        topBar.innerHTML = `
+          <button type="button" class="back-btn" aria-label="뒤로 가기" onclick="navigateTo('${backTarget}')">
+            <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
+          </button>
+          <span class="header-center-title">AI 점검 결과</span>
+          <span class="step-indicator">2 / 2</span>
+        `;
+      } else if (state.screen === "journal") {
+        topBar.innerHTML = `
+          <span class="brand-title">성장 일지</span>
+          <span class="header-pill header-pill-green">${escapeHtml(state.bootstrap.my_crop.crop_name)}</span>
+        `;
+      } else if (state.screen === "community") {
+        topBar.innerHTML = `
+          <span class="brand-title">커뮤니티</span>
+          <span class="header-pill header-pill-green">방울토마토 모임</span>
+        `;
+      }
+    }
+
+    function renderHomeScreen() {
+      const { today_label, my_crop, logs } = state.bootstrap;
+      // 홈 화면에는 직전 최근 기록(예: 12월 1일 기록 또는 가장 최근 저장된 1~2건)을 간결하게 표시
+      const recentLog = logs.find((l) => l.short_date_label === "12월 1일") || logs[0];
+      const recentBadge = recentLog?.inspection
+        ? (recentLog.inspection.status === "normal" ? "특이사항 없음" : "확인 필요")
+        : "점검 전";
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">${escapeHtml(today_label)} · ${escapeHtml(state.bootstrap.me?.nickname || "")}님</span>
+          <h1 class="page-heading">오늘의 재배 노트</h1>
+          <p class="page-sub">${escapeHtml(my_crop.crop_name)}의 작은 변화를 남겨보세요.</p>
+        </div>
+
+        <div class="crop-card">
+          <div class="crop-hero-wrap">
+            <img class="crop-hero-img" src="${escapeHtml(my_crop.hero_image_url)}" alt="${escapeHtml(my_crop.crop_name)} 대표 사진" />
+            <div class="crop-badge">
+              <img src="/static/assets/icon-leaf-green.svg" alt="" width="15" height="15" />
+              <span>내 작물</span>
+            </div>
+          </div>
+          <div class="crop-info-row">
+            <div class="crop-meta">
+              <span class="crop-name">${escapeHtml(my_crop.crop_name)}</span>
+              <span class="crop-sub">${escapeHtml(my_crop.location)} · ${escapeHtml(my_crop.started_at_label)}에 심음</span>
+            </div>
+            <span class="days-pill">심은 지 ${my_crop.days_elapsed}일</span>
+          </div>
+        </div>
+
+        <button type="button" class="primary-btn" onclick="navigateTo('record')">
+          <img src="/static/assets/icon-plus.svg" alt="" width="19" height="19" />
+          <span>오늘 기록하기</span>
+        </button>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">최근 기록</span>
+            <button type="button" class="section-link" onclick="navigateTo('journal')">일지 전체 보기 ›</button>
+          </div>
+          ${recentLog ? `
+            <button type="button" class="recent-log-card" onclick="navigateTo('journal')">
+              <img class="recent-thumb" src="${escapeHtml(recentLog.image_url)}" alt="${escapeHtml(recentLog.title)}" />
+              <div class="recent-text">
+                <span class="recent-title">${escapeHtml(recentLog.title)}</span>
+                <span class="recent-sub">${escapeHtml(recentLog.short_date_label)} · ${escapeHtml(recentBadge)}</span>
+              </div>
+              <img src="/static/assets/icon-chev.svg" alt="" width="18" height="18" />
+            </button>
+          ` : `<p class="page-sub">아직 기록이 없어요. 오늘 첫 기록을 남겨보세요!</p>`}
+        </div>
+      `;
+    }
+
+    function renderRecordScreen() {
+      const { my_crop } = state.bootstrap;
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">${my_crop.days_elapsed}일차 · ${escapeHtml(my_crop.crop_name)}</span>
+          <h1 class="page-heading">오늘의 변화를 남겨요</h1>
+          <p class="page-sub">예시 사진과 메모로 점검 흐름을 체험해 보세요.</p>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">작물 사진</span>
+            <span class="section-link">1 / 3장</span>
+          </div>
+          <div class="photo-row">
+            <button type="button" class="photo-preview-btn" onclick="openPhotoModal()" aria-label="첨부된 사진 확인">
+              <img class="photo-preview-img" src="${escapeHtml(state.draft.previewUrl)}" alt="첨부된 잎 사진" />
+            </button>
+            <button type="button" class="photo-add-btn" onclick="openPhotoModal()">
+              <img src="/static/assets/icon-camera.svg" alt="" width="25" height="25" />
+              <span>사진 추가</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">날짜</span>
+          </div>
+          <div class="input-box date-box">
+            <img src="/static/assets/icon-cal.svg" alt="" width="19" height="19" />
+            <span id="draft-date-label" class="date-display">${escapeHtml(formatKoreanFullDate(state.draft.logDate))}</span>
+            <input
+              id="draft-date-input"
+              class="date-native-input"
+              type="date"
+              value="${escapeHtml(state.draft.logDate)}"
+              onchange="onDraftDateChange(this.value)"
+            />
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">메모</span>
+            <button type="button" class="section-link" onclick="fillDemoMemo()">예시 입력</button>
+          </div>
+          <div class="input-box">
+            <textarea
+              id="draft-memo-input"
+              class="memo-textarea"
+              placeholder="잎 색깔, 물주기, 햇빛 상태 등을 적어보세요."
+              oninput="state.draft.memo = this.value"
+            >${escapeHtml(state.draft.memo)}</textarea>
+          </div>
+        </div>
+
+        <div class="spacer-push">
+          <button id="inspect-submit-btn" type="button" class="primary-btn tall" onclick="submitForInspection()">
+            <img src="/static/assets/icon-scan-white.svg" alt="" width="19" height="19" />
+            <span>저장하고 AI 점검</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderInspectScreen() {
+      const view = state.inspectionView;
+      if (!view || !view.inspection) {
+        return `<p class="page-sub">점검할 기록을 먼저 등록해 주세요.</p>`;
+      }
+      const insp = view.inspection;
+      const status = insp.status || "caution";
+      const isApiError = status === "api_error";
+      const showDemoHighlight = Boolean(insp.show_highlight) || view.imageUrl.includes("log-1204-leaf.png");
+      const overlayText = status === "normal"
+        ? "이상 징후 없음"
+        : (status === "retake_needed"
+          ? "재촬영 권장"
+          : (isApiError ? "AI 연결 실패 · 미점검" : "변색 의심 부위"));
+
+      const checkItemsHtml = (insp.check_items || []).map((item, idx) => `
+        <div class="check-row">
+          <span class="check-num">${String(idx + 1).padStart(2, "0")}</span>
+          <span class="check-text">${escapeHtml(item)}</span>
+        </div>
+      `).join("");
+
+      const ctaLabel = view.saved
+        ? "성장 일지 보기"
+        : (isApiError ? "점검 없이 일지에 저장" : "성장 일지에 저장");
+      const sourceLabel = insp.analysis_source === "gemini"
+        ? " · Gemini AI"
+        : (isApiError ? " · 연결 오류" : " · 시연용 로컬 점검");
+      const eyebrowText = isApiError
+        ? `AI 점검 실패 · ${escapeHtml(view.dateShortLabel)}`
+        : `AI 보조 점검 · ${escapeHtml(view.dateShortLabel)}${sourceLabel}`;
+      const errorBannerHtml = isApiError
+        ? `<div class="error-banner" role="alert">
+             <span class="error-banner-title">AI 서버와 연결되지 않았습니다</span>
+             <span>${escapeHtml(insp.error_detail || "외부 AI 서비스 응답을 받지 못했습니다.")}</span>
+           </div>`
+        : "";
+      const retryButtonHtml = (isApiError && !view.saved)
+        ? `<button type="button" class="secondary-action-btn" onclick="retryInspection()">다시 AI 점검 시도</button>`
+        : "";
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow" style="${isApiError ? "color:#9b1c1c;" : ""}">${eyebrowText}</span>
+          <h1 class="page-heading">${escapeHtml(insp.headline)}</h1>
+          <p class="page-sub">${escapeHtml(insp.summary)}</p>
+        </div>
+
+        <div class="inspect-image-card">
+          <img class="leaf-photo" src="${escapeHtml(view.imageUrl)}" alt="AI 점검에 사용한 잎 사진" />
+          ${showDemoHighlight && status === "caution" ? `
+            <span class="suspect-label">변색 의심 부위</span>
+            <img class="suspect-circle" src="/static/assets/ai-highlight-circle.png" alt="" width="86" height="62" />
+          ` : `
+            <span class="status-overlay-pill ${escapeHtml(status)}">${escapeHtml(overlayText)}</span>
+          `}
+        </div>
+
+        ${errorBannerHtml}
+
+        <div class="checklist-card">
+          <span class="section-title">${isApiError ? "안내 사항" : "확인할 사항"}</span>
+          ${checkItemsHtml}
+        </div>
+
+        <div class="disclaimer-banner">
+          <img src="/static/assets/icon-info.svg" alt="" width="17" height="17" />
+          <span>${escapeHtml(insp.disclaimer || "참고용 결과이며 병해를 확정하지 않습니다")}</span>
+        </div>
+
+        <div class="spacer-push">
+          ${retryButtonHtml}
+          <button id="save-journal-btn" type="button" class="primary-btn tall" onclick="confirmSaveToJournal()">
+            <img src="/static/assets/icon-check.svg" alt="" width="19" height="19" />
+            <span>${ctaLabel}</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderJournalScreen() {
+      const { my_crop, logs } = state.bootstrap;
+      const itemsHtml = logs.map((log, index) => {
+        const isFirst = index === 0;
+        const isLast = index === logs.length - 1;
+        let badgeHtml = `<span class="status-badge none">점검하지 않음</span>`;
+        if (log.inspection) {
+          badgeHtml = `
+            <button type="button" class="status-badge ${escapeHtml(log.inspection.status)}" onclick="openLogInspection(${log.id})">
+              ${escapeHtml(log.inspection.badge_label)}
+            </button>
+          `;
+        }
+        return `
+          <div class="timeline-item">
+            <div class="timeline-marker">
+              <div class="timeline-dot ${isFirst ? "active" : ""}"></div>
+              ${isLast ? "" : '<div class="timeline-line"></div>'}
+            </div>
+            <div class="timeline-card">
+              <div class="timeline-card-head">
+                <span class="timeline-date">${escapeHtml(log.date_label)}</span>
+                <span class="timeline-day">${log.day_number}일차</span>
+              </div>
+              <div class="timeline-content-row">
+                <img class="timeline-thumb" src="${escapeHtml(log.image_url)}" alt="${escapeHtml(log.date_label)} 사진" />
+                <div class="timeline-memo-col">
+                  <p class="timeline-memo">${escapeHtml(log.memo)}</p>
+                  ${badgeHtml}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">${escapeHtml(my_crop.crop_name)} · ${my_crop.days_elapsed}일차</span>
+          <h1 class="page-heading">작은 변화의 기록</h1>
+          <p class="page-sub">최근 기록부터 모아봤어요.</p>
+        </div>
+
+        <div class="timeline-list">
+          ${itemsHtml}
+        </div>
+      `;
+    }
+
+    function renderCommunityScreen() {
+      const { growers, posts } = state.bootstrap;
+
+      const growersHtml = growers.map((g, idx) => `
+        ${idx > 0 ? '<div class="divider-line"></div>' : ""}
+        <div class="grower-row">
+          <img class="grower-avatar" src="${escapeHtml(g.avatar_url)}" alt="${escapeHtml(g.nickname)} 프로필" />
+          <div class="grower-info">
+            <span class="grower-name">${escapeHtml(g.nickname)}</span>
+            <span class="grower-meta">${escapeHtml(g.location)} · ${g.days_elapsed}일차</span>
+          </div>
+          <button type="button" class="chat-open-btn" onclick="openChatModal(${g.user_id}, '${escapeHtml(g.nickname)}')">
+            <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
+            <span>대화하기</span>
+          </button>
+        </div>
+      `).join("");
+
+      const postsHtml = posts.map((post) => {
+        const isCommentsOpen = state.openCommentPosts.has(post.id);
+        const commentsHtml = (post.comments || []).map((c) => `
+          <div class="comment-item">
+            <span class="comment-author">${escapeHtml(c.author_nickname)}</span>
+            <span>${escapeHtml(c.content)}</span>
+          </div>
+        `).join("");
+
+        return `
+          <article class="post-card">
+            <span class="post-meta">${escapeHtml(post.author_nickname)} · ${escapeHtml(post.time_label)}</span>
+            <h2 class="post-title">${escapeHtml(post.title)}</h2>
+            <p class="post-body">${escapeHtml(post.content)}</p>
+            <div class="post-actions">
+              <button type="button" class="post-action-btn" onclick="likePost(${post.id})">
+                <img src="/static/assets/icon-heart.svg" alt="" width="13" height="13" />
+                <span>${post.likes_count}</span>
+              </button>
+              <button type="button" class="post-action-btn" onclick="toggleComments(${post.id})">
+                <img src="/static/assets/icon-chat-gray.svg" alt="" width="13" height="13" />
+                <span>${post.comments_count}</span>
+              </button>
+            </div>
+            ${isCommentsOpen ? `
+              <div class="comments-drawer">
+                ${commentsHtml || '<p class="post-meta">첫 댓글을 남겨보세요.</p>'}
+                <form class="inline-form" onsubmit="submitComment(event, ${post.id})">
+                  <input id="comment-input-${post.id}" class="inline-input" type="text" placeholder="댓글을 입력하세요" required />
+                  <button type="submit" class="inline-submit">등록</button>
+                </form>
+              </div>
+            ` : ""}
+          </article>
+        `;
+      }).join("");
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">같은 작물, 다른 노하우</span>
+          <h1 class="page-heading">함께 키우는 토마토</h1>
+          <p class="page-sub">비슷한 시기에 심은 재배자와 경험을 나눠요.</p>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">추천 재배자</span>
+            <span class="section-link">방울토마토 재배 중</span>
+          </div>
+          <div class="growers-card">
+            ${growersHtml}
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">경험 공유</span>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="post-write-pill" onclick="openPostModal()">+ 글쓰기</button>
+              <span class="section-link">최신순</span>
+            </div>
+          </div>
+          ${postsHtml}
+        </div>
+      `;
+    }
+
+    function renderAuthScreen() {
+      const mode = state.authMode;
+      const isLogin = mode === "login";
+      const isSignup = mode === "signup";
+      const isReset = mode === "reset";
+      const f = state.authForm;
+
+      const errorHtml = state.authError
+        ? `<div class="auth-error">${escapeHtml(state.authError)}</div>`
+        : "";
+      const noticeHtml = state.authNotice
+        ? `<div class="auth-info-box">${escapeHtml(state.authNotice)}</div>`
+        : "";
+
+      const heading = isLogin
+        ? "다시 오셨네요!"
+        : (isSignup ? "그린로그 시작하기" : "비밀번호 찾기");
+      const sub = isLogin
+        ? "내 작물의 성장 일지를 이어서 기록해 보세요."
+        : (isSignup
+          ? "이메일 인증 후 나만의 방울토마토 일지를 시작해요."
+          : "가입한 이메일로 인증번호를 받아 새 비밀번호를 설정하세요.");
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">작물 재배 기록 · AI 점검 · 커뮤니티</span>
+          <h1 class="page-heading">${heading}</h1>
+          <p class="page-sub">${sub}</p>
+        </div>
+
+        ${isReset ? `
+          <div class="auth-link-row" style="justify-content: flex-start;">
+            <button type="button" class="text-link-btn" onclick="switchAuthMode('login')">‹ 로그인으로 돌아가기</button>
+          </div>
+        ` : `
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab-btn ${isLogin ? "active" : ""}" onclick="switchAuthMode('login')">로그인</button>
+            <button type="button" class="auth-tab-btn ${isSignup ? "active" : ""}" onclick="switchAuthMode('signup')">회원가입</button>
+          </div>
+        `}
+
+        ${errorHtml}
+        ${noticeHtml}
+
+        ${isLogin ? `
+          <form class="auth-card" onsubmit="submitLogin(event)">
+            <div class="field-group">
+              <label class="field-label" for="login-email">이메일</label>
+              <input id="login-email" class="field-input" type="email" value="${escapeHtml(f.loginEmail)}" oninput="state.authForm.loginEmail = this.value" placeholder="green@example.com" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="login-password">비밀번호</label>
+              <input id="login-password" class="field-input" type="password" value="${escapeHtml(f.loginPassword)}" oninput="state.authForm.loginPassword = this.value" placeholder="비밀번호를 입력하세요" required />
+            </div>
+            <div class="auth-link-row">
+              <button type="button" class="text-link-btn" onclick="switchAuthMode('reset')">비밀번호를 잊으셨나요?</button>
+            </div>
+            <button id="login-submit-btn" type="submit" class="primary-btn">로그인</button>
+          </form>
+
+          <div class="section-block">
+            <button type="button" class="secondary-action-btn" onclick="loginDemoAccount()">체험 계정(김그린)으로 바로 시작</button>
+            <p class="demo-hint">체험 계정: green@example.com / 비밀번호: 1234</p>
+          </div>
+        ` : (isSignup ? `
+          <form class="auth-card" onsubmit="submitSignup(event)">
+            <div class="field-group">
+              <label class="field-label" for="signup-nickname">닉네임</label>
+              <input id="signup-nickname" class="field-input" type="text" value="${escapeHtml(f.signupNickname)}" oninput="state.authForm.signupNickname = this.value" placeholder="예: 토마토초보" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="signup-email">이메일</label>
+              <div class="input-with-btn">
+                <input id="signup-email" class="field-input" type="email" value="${escapeHtml(f.signupEmail)}" oninput="state.authForm.signupEmail = this.value" placeholder="name@example.com" required />
+                <button id="signup-send-code-btn" type="button" class="code-send-btn" onclick="sendAuthCode('signup')">
+                  ${f.signupCodeSent ? "재전송" : "인증번호 받기"}
+                </button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="signup-code">이메일 인증번호 (6자리)</label>
+              <input id="signup-code" class="field-input" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(f.signupCode)}" oninput="state.authForm.signupCode = this.value" placeholder="인증번호 6자리를 입력하세요" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="signup-password">비밀번호 (4자 이상)</label>
+              <input id="signup-password" class="field-input" type="password" minlength="4" value="${escapeHtml(f.signupPassword)}" oninput="state.authForm.signupPassword = this.value" placeholder="비밀번호를 입력하세요" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="signup-location">재배 위치</label>
+              <input id="signup-location" class="field-input" type="text" value="${escapeHtml(f.signupLocation)}" oninput="state.authForm.signupLocation = this.value" placeholder="예: 베란다, 창가, 주말농장" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="signup-region">지역 (선택)</label>
+              <input id="signup-region" class="field-input" type="text" value="${escapeHtml(f.signupRegion)}" oninput="state.authForm.signupRegion = this.value" placeholder="예: 익산시" />
+            </div>
+            <button id="signup-submit-btn" type="submit" class="primary-btn">이메일 인증 후 가입하기</button>
+          </form>
+        ` : `
+          <form class="auth-card" onsubmit="submitResetPassword(event)">
+            <div class="field-group">
+              <label class="field-label" for="reset-email">가입한 이메일</label>
+              <div class="input-with-btn">
+                <input id="reset-email" class="field-input" type="email" value="${escapeHtml(f.resetEmail)}" oninput="state.authForm.resetEmail = this.value" placeholder="name@example.com" required />
+                <button id="reset-send-code-btn" type="button" class="code-send-btn" onclick="sendAuthCode('reset_password')">
+                  ${f.resetCodeSent ? "재전송" : "인증번호 받기"}
+                </button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="reset-code">인증번호 (6자리)</label>
+              <input id="reset-code" class="field-input" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(f.resetCode)}" oninput="state.authForm.resetCode = this.value" placeholder="인증번호 6자리를 입력하세요" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="reset-new-password">새 비밀번호 (4자 이상)</label>
+              <input id="reset-new-password" class="field-input" type="password" minlength="4" value="${escapeHtml(f.resetNewPassword)}" oninput="state.authForm.resetNewPassword = this.value" placeholder="새 비밀번호를 입력하세요" required />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="reset-confirm-password">새 비밀번호 확인</label>
+              <input id="reset-confirm-password" class="field-input" type="password" minlength="4" value="${escapeHtml(f.resetConfirmPassword)}" oninput="state.authForm.resetConfirmPassword = this.value" placeholder="새 비밀번호를 한 번 더 입력하세요" required />
+            </div>
+            <button id="reset-submit-btn" type="submit" class="primary-btn">비밀번호 변경하기</button>
+          </form>
+        `)}
+      `;
+    }
+
+    function render() {
+      const navWrap = document.getElementById("bottom-nav-wrap");
+      const body = document.getElementById("screen-body");
+
+      if (!state.bootstrap.authenticated) {
+        navWrap.classList.add("hidden");
+        renderTopBar();
+        body.innerHTML = renderAuthScreen();
+        return;
+      }
+
+      navWrap.classList.remove("hidden");
+      const tabMap = {
+        home: "home",
+        record: "home",
+        journal: "journal",
+        inspect: "inspect",
+        community: "community",
+      };
+      updateBottomNav(tabMap[state.screen] || "home");
+      renderTopBar();
+
+      if (state.screen === "home") body.innerHTML = renderHomeScreen();
+      else if (state.screen === "record") body.innerHTML = renderRecordScreen();
+      else if (state.screen === "inspect") body.innerHTML = renderInspectScreen();
+      else if (state.screen === "journal") body.innerHTML = renderJournalScreen();
+      else if (state.screen === "community") body.innerHTML = renderCommunityScreen();
+    }
+
+    function switchAuthMode(mode) {
+      state.authMode = mode;
+      state.authError = "";
+      state.authNotice = "";
+      render();
+    }
+
+    async function sendAuthCode(purpose) {
+      state.authError = "";
+      state.authNotice = "";
+      const isSignup = purpose === "signup";
+      const email = isSignup
+        ? state.authForm.signupEmail.trim()
+        : state.authForm.resetEmail.trim();
+      if (!email) {
+        state.authError = "먼저 이메일 주소를 입력해 주세요.";
+        render();
+        return;
+      }
+
+      const btnId = isSignup ? "signup-send-code-btn" : "reset-send-code-btn";
+      const btn = document.getElementById(btnId);
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/auth/send-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, purpose }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "인증번호 발송에 실패했습니다.");
+
+        if (isSignup) state.authForm.signupCodeSent = true;
+        else state.authForm.resetCodeSent = true;
+
+        if (data.delivery_mode === "smtp") {
+          state.authNotice = `${data.email} 주소로 6자리 인증번호를 보냈습니다. (10분 이내 입력)`;
+        } else {
+          state.authNotice = `메일 서버(SMTP) 미설정 시연 모드 — 발급된 인증번호: ${data.preview_code} (10분 유효)`;
+        }
+        render();
+      } catch (err) {
+        state.authError = err.message;
+        render();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function submitLogin(event) {
+      event.preventDefault();
+      state.authError = "";
+      state.authNotice = "";
+      const email = state.authForm.loginEmail.trim();
+      const password = state.authForm.loginPassword;
+      const btn = document.getElementById("login-submit-btn");
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "로그인에 실패했습니다.");
+        state.bootstrap = data.bootstrap;
+        state.screen = "home";
+        state.inspectionView = null;
+        render();
+        showToast(`${state.bootstrap.me.nickname}님, 환영합니다!`);
+      } catch (err) {
+        state.authError = err.message;
+        render();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function submitSignup(event) {
+      event.preventDefault();
+      state.authError = "";
+      const f = state.authForm;
+      const btn = document.getElementById("signup-submit-btn");
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nickname: f.signupNickname.trim(),
+            email: f.signupEmail.trim(),
+            password: f.signupPassword,
+            verification_code: f.signupCode.trim(),
+            crop_location: f.signupLocation.trim(),
+            region: f.signupRegion.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "회원가입에 실패했습니다.");
+        state.bootstrap = data.bootstrap;
+        state.screen = "home";
+        state.inspectionView = null;
+        state.authNotice = "";
+        render();
+        showToast("이메일 인증 및 회원가입이 완료되었습니다!");
+      } catch (err) {
+        state.authError = err.message;
+        render();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function submitResetPassword(event) {
+      event.preventDefault();
+      state.authError = "";
+      state.authNotice = "";
+      const f = state.authForm;
+      if (f.resetNewPassword !== f.resetConfirmPassword) {
+        state.authError = "새 비밀번호와 비밀번호 확인이 일치하지 않습니다.";
+        render();
+        return;
+      }
+
+      const btn = document.getElementById("reset-submit-btn");
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: f.resetEmail.trim(),
+            verification_code: f.resetCode.trim(),
+            new_password: f.resetNewPassword,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "비밀번호 변경에 실패했습니다.");
+
+        state.authForm.loginEmail = f.resetEmail.trim();
+        state.authForm.loginPassword = "";
+        state.authForm.resetCode = "";
+        state.authForm.resetNewPassword = "";
+        state.authForm.resetConfirmPassword = "";
+        state.authForm.resetCodeSent = false;
+        state.authMode = "login";
+        state.authNotice = "비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.";
+        render();
+      } catch (err) {
+        state.authError = err.message;
+        render();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loginDemoAccount() {
+      state.authError = "";
+      try {
+        const res = await fetch("/api/auth/demo", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "체험 계정 로그인에 실패했습니다.");
+        state.bootstrap = data.bootstrap;
+        state.screen = "home";
+        state.inspectionView = null;
+        render();
+        showToast("체험 계정(김그린)으로 로그인했습니다.");
+      } catch (err) {
+        state.authError = err.message;
+        render();
+      }
+    }
+
+    async function logout() {
+      await fetch("/api/auth/logout", { method: "POST" });
+      state.bootstrap = { authenticated: false, me: null, today_label: "12월 4일 금요일", my_crop: null, logs: [], latest_inspected_log: null, growers: [], posts: [] };
+      state.screen = "home";
+      state.authMode = "login";
+      state.authError = "";
+      state.inspectionView = null;
+      render();
+      showToast("로그아웃되었습니다.");
+    }
+
+    function onDraftDateChange(val) {
+      state.draft.logDate = val;
+      const label = document.getElementById("draft-date-label");
+      if (label) label.textContent = formatKoreanFullDate(val);
+    }
+
+    function fillDemoMemo() {
+      const text = "아래쪽 잎 가장자리가 노랗게 변했어요. 흙이 아직 촉촉해서 오늘은 물을 주지 않았어요.";
+      state.draft.memo = text;
+      const input = document.getElementById("draft-memo-input");
+      if (input) input.value = text;
+    }
+
+    function openPhotoModal() {
+      document.getElementById("photo-modal-preview").src = state.draft.previewUrl;
+      document.getElementById("photo-modal").classList.remove("hidden");
+    }
+
+    function confirmPhotoModal() {
+      document.getElementById("photo-modal").classList.add("hidden");
+    }
+
+    function triggerFileUpload() {
+      document.getElementById("photo-file-input").click();
+    }
+
+    document.getElementById("photo-file-input").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      state.draft.file = file;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        state.draft.previewUrl = ev.target.result;
+        document.getElementById("photo-modal-preview").src = ev.target.result;
+        confirmPhotoModal();
+        if (state.screen === "record") render();
+        showToast("새 사진이 첨부되었습니다.");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    async function submitForInspection() {
+      const btn = document.getElementById("inspect-submit-btn");
+      if (btn) btn.disabled = true;
+
+      try {
+        const formData = new FormData();
+        formData.append("log_date", state.draft.logDate);
+        formData.append("memo", state.draft.memo);
+        formData.append("demo_image_path", state.draft.demoImagePath);
+        if (state.draft.file) {
+          formData.append("photo", state.draft.file);
+        }
+
+        const res = await fetch("/api/inspect", { method: "POST", body: formData });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "AI 점검 요청 중 오류가 발생했습니다.");
+        }
+        const data = await res.json();
+        state.inspectionView = {
+          saved: false,
+          imagePath: data.image_path,
+          imageUrl: data.image_url,
+          logDate: data.log_date,
+          dateShortLabel: data.date_short_label,
+          memo: data.memo,
+          inspection: data.inspection,
+        };
+        navigateTo("inspect");
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function retryInspection() {
+      await submitForInspection();
+    }
+
+    async function confirmSaveToJournal() {
+      const view = state.inspectionView;
+      if (!view) return;
+      if (view.saved) {
+        navigateTo("journal");
+        return;
+      }
+
+      const btn = document.getElementById("save-journal-btn");
+      if (btn) btn.disabled = true;
+
+      const isApiError = view.inspection?.status === "api_error";
+
+      try {
+        const res = await fetch("/api/logs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_crop_id: state.bootstrap.my_crop.id,
+            log_date: view.logDate,
+            image_path: view.imagePath,
+            memo: view.memo,
+            inspection: isApiError ? null : view.inspection,
+          }),
+        });
+        if (!res.ok) throw new Error("성장 일지 저장에 실패했습니다.");
+        const data = await res.json();
+        state.bootstrap = data.bootstrap;
+        view.saved = true;
+        view.logId = data.log_id;
+        showToast(isApiError
+          ? "AI 점검 없이 사진과 메모만 성장 일지에 저장되었습니다."
+          : "성장 일지와 AI 점검 결과가 DB에 저장되었습니다.");
+        navigateTo("journal");
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function openChatModal(peerId, nickname) {
+      state.activeChatPeer = { id: peerId, nickname };
+      document.getElementById("chat-modal-title").textContent = nickname;
+      document.getElementById("chat-modal").classList.remove("hidden");
+      await loadChatMessages(peerId);
+    }
+
+    function closeChatModal() {
+      document.getElementById("chat-modal").classList.add("hidden");
+      state.activeChatPeer = null;
+    }
+
+    async function loadChatMessages(peerId) {
+      const res = await fetch(`/api/messages/${peerId}`);
+      const data = await res.json();
+      const box = document.getElementById("chat-messages-box");
+      const meId = state.bootstrap.me.id;
+      box.innerHTML = data.messages.map((m) => `
+        <div class="chat-row ${m.sender_id === meId ? "mine" : ""}">
+          <div class="chat-bubble">${escapeHtml(m.content)}</div>
+        </div>
+      `).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function submitChatMessage(event) {
+      event.preventDefault();
+      if (!state.activeChatPeer) return;
+      const input = document.getElementById("chat-input");
+      const content = input.value.trim();
+      if (!content) return;
+
+      const res = await fetch(`/api/messages/${state.activeChatPeer.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      if (res.ok) {
+        input.value = "";
+        await loadChatMessages(state.activeChatPeer.id);
+      }
+    }
+
+    function openPostModal() {
+      document.getElementById("post-modal").classList.remove("hidden");
+    }
+
+    function closePostModal() {
+      document.getElementById("post-modal").classList.add("hidden");
+    }
+
+    async function submitNewPost(event) {
+      event.preventDefault();
+      const title = document.getElementById("post-title-input").value.trim();
+      const content = document.getElementById("post-content-input").value.trim();
+      if (!title || !content) return;
+
+      const res = await fetch("/api/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, content }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.bootstrap = data.bootstrap;
+        document.getElementById("post-title-input").value = "";
+        document.getElementById("post-content-input").value = "";
+        closePostModal();
+        render();
+        showToast("경험 공유 글이 등록되었습니다.");
+      }
+    }
+
+    async function likePost(postId) {
+      const res = await fetch(`/api/posts/${postId}/like`, { method: "POST" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const target = state.bootstrap.posts.find((p) => p.id === postId);
+      if (target) {
+        target.likes_count = data.likes_count;
+        render();
+      }
+    }
+
+    function toggleComments(postId) {
+      if (state.openCommentPosts.has(postId)) {
+        state.openCommentPosts.delete(postId);
+      } else {
+        state.openCommentPosts.add(postId);
+      }
+      render();
+    }
+
+    async function submitComment(event, postId) {
+      event.preventDefault();
+      const input = document.getElementById(`comment-input-${postId}`);
+      const content = input?.value.trim();
+      if (!content) return;
+
+      const res = await fetch(`/api/posts/${postId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.bootstrap = data.bootstrap;
+        state.openCommentPosts.add(postId);
+        render();
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
