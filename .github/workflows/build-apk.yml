@@ -35,7 +35,6 @@ jobs:
 
       - name: Verify Android SDK & accept licenses
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
@@ -46,8 +45,8 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Sync Capacitor web assets
-        run: npx cap copy android
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
 
       - name: Build Debug APK
         working-directory: android
