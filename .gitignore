@@ -7,3 +7,9 @@ greenlog.db
 greenlog.db-*
 uploads/*
 !uploads/.gitkeep
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk

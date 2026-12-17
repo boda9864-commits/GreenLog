@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>연결 오류 · GreenLog</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      background: #f6f7f2;
+      color: #192d22;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #ffffff;
+      border: 1px solid #dbe4da;
+      border-radius: 20px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 { font-size: 18px; font-weight: 800; color: #a4372d; }
+    p { font-size: 13px; line-height: 1.55; color: #55685a; word-break: keep-all; }
+    input {
+      width: 100%;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid #cfe0cf;
+      font-size: 14px;
+    }
+    .btn {
+      width: 100%;
+      height: 46px;
+      border: none;
+      border-radius: 12px;
+      background: #227432;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>서버에 연결할 수 없어요</h1>
+    <p>그린로그 서버가 실행 중인지, 스마트폰과 맥북이 같은 Wi-Fi에 연결되어 있는지 확인한 뒤 다시 시도해 주세요.</p>
+    <input id="err-url" type="url" placeholder="http://192.168.42.243:8000" />
+    <button type="button" class="btn" onclick="retryConnect()">이 주소로 다시 연결</button>
+  </main>
+  <script>
+    const STORAGE_KEY = "greenlog_server_url";
+    const DEFAULT_URL = "http://192.168.42.243:8000";
+    document.getElementById("err-url").value = localStorage.getItem(STORAGE_KEY) || DEFAULT_URL;
+    function retryConnect() {
+      let val = (document.getElementById("err-url").value || "").trim().replace(/\/+$/, "");
+      if (!val) return;
+      if (!/^https?:\/\//i.test(val)) val = "http://" + val;
+      localStorage.setItem(STORAGE_KEY, val);
+      window.location.replace(val);
+    }
+  </script>
+</body>
+</html>

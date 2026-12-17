@@ -1,0 +1,14 @@
+{
+  "appId": "com.greenlog.app",
+  "appName": "GreenLog",
+  "webDir": "mobile_www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"],
+    "errorPath": "error.html"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

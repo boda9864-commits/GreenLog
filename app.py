@@ -300,7 +300,10 @@ def api_logout(request: Request) -> JSONResponse:
 @app.get("/api/ai-status")
 def api_ai_status() -> JSONResponse:
     api_key, model = get_gemini_config()
-    return JSONResponse({"gemini_configured": bool(api_key), "model": model})
+    return JSONResponse(
+        {"gemini_configured": bool(api_key), "model": model},
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
 
 
 @app.get("/api/mail-status")

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GreenLog 연결</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      background: #f6f7f2;
+      color: #192d22;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #ffffff;
+      border: 1px solid #dbe4da;
+      border-radius: 20px;
+      padding: 24px 20px;
+      box-shadow: 0 10px 28px rgba(25, 45, 34, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #e3f1e5;
+      color: #227432;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .title { font-size: 20px; font-weight: 800; }
+    .sub { font-size: 13px; line-height: 1.55; color: #55685a; word-break: keep-all; }
+    label { font-size: 12px; font-weight: 700; color: #36493c; }
+    input {
+      width: 100%;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid #cfe0cf;
+      background: #fbfcf9;
+      font-size: 14px;
+      color: #192d22;
+      margin-top: 6px;
+    }
+    .btn {
+      width: 100%;
+      height: 48px;
+      border: none;
+      border-radius: 13px;
+      background: #227432;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.6; }
+    .status {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #227432;
+      background: #eef6ee;
+      border-radius: 10px;
+      padding: 10px 12px;
+      word-break: keep-all;
+    }
+    .status.err {
+      color: #a4372d;
+      background: #fdeceb;
+    }
+    .tip {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #6c7d70;
+      word-break: keep-all;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="logo">🌱</div>
+      <div>
+        <div class="title">그린로그 (GreenLog)</div>
+        <div class="sub">초보자를 위한 식물 성장 · AI 잎 점검 앱</div>
+      </div>
+    </div>
+
+    <div id="status-box" class="status">서버 연결을 확인하고 있어요...</div>
+
+    <form id="connect-form" onsubmit="connectManual(event)" style="display:flex;flex-direction:column;gap:12px;">
+      <div>
+        <label for="server-url">그린로그 서버 주소</label>
+        <input id="server-url" type="url" placeholder="http://192.168.42.243:8000" required />
+      </div>
+      <button id="connect-btn" type="submit" class="btn">그린로그 시작하기</button>
+    </form>
+
+    <p class="tip">
+      • 같은 Wi-Fi에서 테스트할 때는 맥북 주소(예: <code>http://192.168.42.243:8000</code>)를 사용하세요.<br />
+      • 클라우드(Render, Railway 등)에 서버를 배포했다면 <code>https://...</code> 주소를 입력하면 됩니다.
+    </p>
+  </main>
+
+  <script>
+    const DEFAULT_URL = "http://192.168.42.243:8000";
+    const STORAGE_KEY = "greenlog_server_url";
+
+    function normalizeUrl(raw) {
+      let val = (raw || "").trim().replace(/\/+$/, "");
+      if (val && !/^https?:\/\//i.test(val)) val = "http://" + val;
+      return val;
+    }
+
+    async function checkAndNavigate(url) {
+      const statusBox = document.getElementById("status-box");
+      const btn = document.getElementById("connect-btn");
+      statusBox.className = "status";
+      statusBox.textContent = `${url} 에 연결 중...`;
+      btn.disabled = true;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const res = await fetch(`${url}/api/ai-status`, { signal: controller.signal, mode: "cors" });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        localStorage.setItem(STORAGE_KEY, url);
+        window.location.replace(url);
+      } catch (err) {
+        clearTimeout(timer);
+        btn.disabled = false;
+        statusBox.className = "status err";
+        statusBox.textContent = "서버에 바로 연결하지 못했어요. 맥북에서 서버가 켜져 있고 같은 Wi-Fi인지 확인하거나, 아래 주소를 수정해 눌러주세요.";
+      }
+    }
+
+    function connectManual(event) {
+      event.preventDefault();
+      const input = document.getElementById("server-url");
+      const url = normalizeUrl(input.value);
+      if (!url) return;
+      input.value = url;
+      localStorage.setItem(STORAGE_KEY, url);
+      window.location.href = url;
+    }
+
+    (function init() {
+      const saved = normalizeUrl(localStorage.getItem(STORAGE_KEY) || DEFAULT_URL);
+      document.getElementById("server-url").value = saved;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("setup") === "1") {
+        const statusBox = document.getElementById("status-box");
+        statusBox.textContent = "연결할 그린로그 서버 주소를 확인한 뒤 시작하기를 눌러주세요.";
+        return;
+      }
+      checkAndNavigate(saved);
+    })();
+  </script>
+</body>
+</html>
