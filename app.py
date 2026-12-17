@@ -1,5 +1,6 @@
 """그린로그(GreenLog) FastAPI 웹 서버."""
 
+import asyncio
 from pathlib import Path
 from typing import Any, Literal
 import uuid
@@ -12,22 +13,26 @@ from pydantic import BaseModel
 
 from ai_inspector import analyze_leaf_image, get_gemini_config
 from db import (
+    add_user_crop,
     authenticate_user,
     consume_verification_code,
     create_session,
     create_user,
     create_verification_code,
     delete_session,
+    delete_user_crop,
     ensure_auth_schema,
     format_short_month_day,
     get_app_bootstrap,
     get_messages_between,
     get_user_by_session,
-    increment_post_like,
     insert_community_post,
     insert_message,
     insert_post_comment,
     save_growth_log_with_inspection,
+    toggle_post_like,
+    update_growth_log,
+    update_user_crop,
     update_user_password,
     user_exists_by_email,
     user_owns_crop,
@@ -112,7 +117,16 @@ class SaveLogPayload(BaseModel):
     log_date: str
     image_path: str
     memo: str
+    watered: bool = False
+    watering_amount: str = ""
     inspection: dict[str, Any] | None = None
+
+
+class UpdateLogPayload(BaseModel):
+    log_date: str
+    memo: str
+    watered: bool | None = None
+    watering_amount: str | None = None
 
 
 class MessagePayload(BaseModel):
@@ -122,16 +136,35 @@ class MessagePayload(BaseModel):
 class PostPayload(BaseModel):
     title: str
     content: str
+    crop_id: int = 1
+    user_crop_id: int | None = None
 
 
 class CommentPayload(BaseModel):
     content: str
+    user_crop_id: int | None = None
+
+
+async def _save_uploaded_image(photo: UploadFile | None) -> str | None:
+    if photo is None or not photo.filename:
+        return None
+    ext = Path(photo.filename).suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail="JPG, PNG, WEBP 형식의 이미지 파일만 올릴 수 있습니다.",
+        )
+    filename = f"{uuid.uuid4().hex[:12]}{ext}"
+    target_path = UPLOADS_DIR / filename
+    content = await photo.read()
+    target_path.write_bytes(content)
+    return f"uploads/{filename}"
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request) -> HTMLResponse:
+def index(request: Request, crop_id: int | None = None) -> HTMLResponse:
     user = _get_current_user(request)
-    bootstrap = get_app_bootstrap(user["id"] if user else None)
+    bootstrap = get_app_bootstrap(user["id"] if user else None, active_crop_id=crop_id)
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -140,9 +173,9 @@ def index(request: Request) -> HTMLResponse:
 
 
 @app.get("/api/bootstrap")
-def api_bootstrap(request: Request) -> JSONResponse:
+def api_bootstrap(request: Request, crop_id: int | None = None) -> JSONResponse:
     user = _get_current_user(request)
-    return JSONResponse(get_app_bootstrap(user["id"] if user else None))
+    return JSONResponse(get_app_bootstrap(user["id"] if user else None, active_crop_id=crop_id))
 
 
 def _is_valid_email(email: str) -> bool:
@@ -282,42 +315,38 @@ def api_mail_status() -> JSONResponse:
     )
 
 
+async def _resolve_log_image(
+    photo: UploadFile | None, demo_image_path: str
+) -> tuple[str, Path]:
+    """업로드된 사진 또는 허용된 기본 자산 경로를 안전하게 해석합니다."""
+    uploaded_rel = await _save_uploaded_image(photo)
+    if uploaded_rel is not None:
+        return uploaded_rel, BASE_DIR / uploaded_rel
+    safe_demo = Path(demo_image_path)
+    resolved_demo = (BASE_DIR / safe_demo).resolve()
+    assets_root = (STATIC_DIR / "assets").resolve()
+    if not resolved_demo.is_file() or assets_root not in resolved_demo.parents:
+        resolved_demo = assets_root / "log-1204-leaf.png"
+        return "static/assets/log-1204-leaf.png", resolved_demo
+    return str(resolved_demo.relative_to(BASE_DIR)), resolved_demo
+
+
 @app.post("/api/inspect")
 async def api_inspect(
     request: Request,
     log_date: str = Form("2026-12-04"),
     memo: str = Form(""),
+    crop_name: str = Form("방울토마토"),
     demo_image_path: str = Form("static/assets/log-1204-leaf.png"),
     photo: UploadFile | None = File(default=None),
 ) -> JSONResponse:
     """사진을 저장한 뒤 AI 잎 상태 보조 점검을 수행합니다."""
     _require_current_user(request)
+    stored_rel_path, inspection_target = await _resolve_log_image(photo, demo_image_path)
 
-    if photo is not None and photo.filename:
-        ext = Path(photo.filename).suffix.lower()
-        if ext not in ALLOWED_IMAGE_EXTS:
-            raise HTTPException(
-                status_code=400,
-                detail="JPG, PNG, WEBP 형식의 이미지 파일만 올릴 수 있습니다.",
-            )
-        filename = f"{uuid.uuid4().hex[:12]}{ext}"
-        target_path = UPLOADS_DIR / filename
-        content = await photo.read()
-        target_path.write_bytes(content)
-        stored_rel_path = f"uploads/{filename}"
-        inspection_target = target_path
-    else:
-        safe_demo = Path(demo_image_path)
-        resolved_demo = (BASE_DIR / safe_demo).resolve()
-        assets_root = (STATIC_DIR / "assets").resolve()
-        if not resolved_demo.is_file() or assets_root not in resolved_demo.parents:
-            resolved_demo = assets_root / "log-1204-leaf.png"
-            stored_rel_path = "static/assets/log-1204-leaf.png"
-        else:
-            stored_rel_path = str(resolved_demo.relative_to(BASE_DIR))
-        inspection_target = resolved_demo
-
-    inspection = analyze_leaf_image(inspection_target, memo=memo)
+    inspection = await asyncio.to_thread(
+        analyze_leaf_image, inspection_target, memo, crop_name
+    )
     return JSONResponse(
         {
             "image_path": stored_rel_path,
@@ -328,6 +357,79 @@ async def api_inspect(
             "inspection": inspection,
         }
     )
+
+
+@app.post("/api/crops")
+async def api_add_crop(
+    request: Request,
+    crop_name: str = Form(...),
+    nickname: str = Form(""),
+    location: str = Form("베란다"),
+    started_at: str = Form(""),
+    growth_stage: str = Form("모종"),
+    photo: UploadFile | None = File(default=None),
+) -> JSONResponse:
+    """사용자의 내 작물 목록에 새 식물을 추가합니다."""
+    user = _require_current_user(request)
+    uploaded_rel = await _save_uploaded_image(photo)
+    hero_path = uploaded_rel or "static/assets/home-hero.png"
+    try:
+        new_id = add_user_crop(
+            user_id=user["id"],
+            crop_name=crop_name,
+            nickname=nickname,
+            location=location,
+            started_at=started_at,
+            growth_stage=growth_stage,
+            hero_image_path=hero_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(
+        {
+            "user_crop_id": new_id,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=new_id),
+        }
+    )
+
+
+@app.patch("/api/crops/{user_crop_id}")
+async def api_update_crop(
+    request: Request,
+    user_crop_id: int,
+    nickname: str = Form(...),
+    location: str = Form("베란다"),
+    started_at: str = Form(...),
+    growth_stage: str = Form("생장기"),
+    photo: UploadFile | None = File(default=None),
+) -> JSONResponse:
+    """내 작물 정보를 수정합니다."""
+    user = _require_current_user(request)
+    uploaded_rel = await _save_uploaded_image(photo)
+    ok = update_user_crop(
+        user_id=user["id"],
+        user_crop_id=user_crop_id,
+        nickname=nickname,
+        location=location,
+        started_at=started_at,
+        growth_stage=growth_stage,
+        hero_image_path=uploaded_rel,
+    )
+    if not ok:
+        raise HTTPException(status_code=404, detail="수정할 식물을 찾을 수 없습니다.")
+    return JSONResponse(
+        {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=user_crop_id)}
+    )
+
+
+@app.delete("/api/crops/{user_crop_id}")
+def api_delete_crop(request: Request, user_crop_id: int) -> JSONResponse:
+    """내 작물을 삭제합니다 (최소 1개 유지)."""
+    user = _require_current_user(request)
+    ok, msg = delete_user_crop(user_id=user["id"], user_crop_id=user_crop_id)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return JSONResponse({"ok": True, "bootstrap": get_app_bootstrap(user["id"])})
 
 
 @app.post("/api/logs")
@@ -343,26 +445,83 @@ def api_save_log(request: Request, payload: SaveLogPayload) -> JSONResponse:
         image_path=payload.image_path,
         memo=payload.memo,
         inspection=payload.inspection,
+        watered=payload.watered,
+        watering_amount=payload.watering_amount,
     )
-    return JSONResponse({"log_id": log_id, "bootstrap": get_app_bootstrap(user["id"])})
+    return JSONResponse(
+        {"log_id": log_id, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id)}
+    )
+
+
+@app.post("/api/logs/direct")
+async def api_save_direct_log(
+    request: Request,
+    user_crop_id: int = Form(...),
+    log_date: str = Form("2026-12-04"),
+    memo: str = Form(""),
+    watered: str = Form("false"),
+    watering_amount: str = Form(""),
+    demo_image_path: str = Form("static/assets/log-1204-leaf.png"),
+    photo: UploadFile | None = File(default=None),
+) -> JSONResponse:
+    """AI 점검 없이 물 주기·메모·사진을 성장 일지에 바로 저장합니다."""
+    user = _require_current_user(request)
+    if not user_owns_crop(user["id"], user_crop_id):
+        raise HTTPException(status_code=403, detail="본인의 작물에만 일지를 저장할 수 있습니다.")
+
+    is_watered = watered.strip().lower() in {"1", "true", "yes", "on"}
+    stored_rel_path, _ = await _resolve_log_image(photo, demo_image_path)
+    log_id = save_growth_log_with_inspection(
+        user_crop_id=user_crop_id,
+        log_date=log_date,
+        image_path=stored_rel_path,
+        memo=memo,
+        inspection=None,
+        watered=is_watered,
+        watering_amount=watering_amount,
+    )
+    return JSONResponse(
+        {"log_id": log_id, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=user_crop_id)}
+    )
+
+
+@app.patch("/api/logs/{log_id}")
+def api_update_log(
+    request: Request, log_id: int, payload: UpdateLogPayload, crop_id: int | None = None
+) -> JSONResponse:
+    """저장된 성장 일지의 날짜와 메모, 물 주기 여부를 수정합니다."""
+    user = _require_current_user(request)
+    updated = update_growth_log(
+        user_id=user["id"],
+        log_id=log_id,
+        log_date=payload.log_date,
+        memo=payload.memo,
+        watered=payload.watered,
+        watering_amount=payload.watering_amount,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="수정할 성장 일지를 찾을 수 없습니다.")
+    return JSONResponse({"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)})
 
 
 @app.get("/api/messages/{peer_id}")
-def api_get_messages(request: Request, peer_id: int) -> JSONResponse:
+def api_get_messages(request: Request, peer_id: int, crop_id: int = 1) -> JSONResponse:
     user = _require_current_user(request)
-    messages = get_messages_between(me_id=user["id"], peer_id=peer_id, crop_id=1)
+    messages = get_messages_between(me_id=user["id"], peer_id=peer_id, crop_id=crop_id)
     return JSONResponse({"messages": messages})
 
 
 @app.post("/api/messages/{peer_id}")
-def api_send_message(request: Request, peer_id: int, payload: MessagePayload) -> JSONResponse:
+def api_send_message(
+    request: Request, peer_id: int, payload: MessagePayload, crop_id: int = 1
+) -> JSONResponse:
     user = _require_current_user(request)
     if not payload.content.strip():
         raise HTTPException(status_code=400, detail="메시지 내용을 입력해 주세요.")
     msg = insert_message(
         sender_id=user["id"],
         receiver_id=peer_id,
-        crop_id=1,
+        crop_id=crop_id,
         content=payload.content,
     )
     return JSONResponse({"message": msg})
@@ -375,18 +534,31 @@ def api_create_post(request: Request, payload: PostPayload) -> JSONResponse:
         raise HTTPException(status_code=400, detail="제목과 내용을 모두 입력해 주세요.")
     post_id = insert_community_post(
         user_id=user["id"],
-        crop_id=1,
+        crop_id=payload.crop_id,
         title=payload.title,
         content=payload.content,
     )
-    return JSONResponse({"post_id": post_id, "bootstrap": get_app_bootstrap(user["id"])})
+    return JSONResponse(
+        {
+            "post_id": post_id,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id),
+        }
+    )
 
 
 @app.post("/api/posts/{post_id}/like")
 def api_like_post(request: Request, post_id: int) -> JSONResponse:
-    _require_current_user(request)
-    likes_count = increment_post_like(post_id)
-    return JSONResponse({"post_id": post_id, "likes_count": likes_count})
+    user = _require_current_user(request)
+    result = toggle_post_like(post_id=post_id, user_id=user["id"])
+    if result is None:
+        raise HTTPException(status_code=404, detail="게시글을 찾을 수 없습니다.")
+    return JSONResponse(
+        {
+            "post_id": post_id,
+            "liked": result["liked"],
+            "likes_count": result["likes_count"],
+        }
+    )
 
 
 @app.post("/api/posts/{post_id}/comments")
@@ -395,4 +567,9 @@ def api_add_comment(request: Request, post_id: int, payload: CommentPayload) -> 
     if not payload.content.strip():
         raise HTTPException(status_code=400, detail="댓글 내용을 입력해 주세요.")
     comment = insert_post_comment(post_id=post_id, user_id=user["id"], content=payload.content)
-    return JSONResponse({"comment": comment, "bootstrap": get_app_bootstrap(user["id"])})
+    return JSONResponse(
+        {
+            "comment": comment,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id),
+        }
+    )

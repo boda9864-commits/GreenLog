@@ -12,10 +12,351 @@ from typing import Any, Iterator
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "greenlog.db"
-REFERENCE_DATE = date(2026, 12, 4)
 
 WEEKDAY_KO = ["월", "화", "수", "목", "금", "토", "일"]
 PBKDF2_ITERATIONS = 100_000
+
+DEFAULT_CROPS = [
+    (
+        "방울토마토",
+        "베란다와 텃밭에서 키우기 좋은 대표 가정용 작물입니다.",
+        "햇빛을 충분히 주고 겉흙이 마르면 물을 주세요.",
+    ),
+    (
+        "상추",
+        "성장 속도가 빨라 초보자도 쉽게 수확할 수 있는 잎채소입니다.",
+        "시원하고 통풍이 잘되는 곳에서 겉흙이 마르지 않게 관리하세요.",
+    ),
+    (
+        "고추",
+        "따뜻한 햇빛을 좋아하며 열매가 맺히는 과정을 관찰하기 좋은 작물입니다.",
+        "물을 과하게 주지 말고 꽃이 필 때 가볍게 흔들어 수분을 도와주세요.",
+    ),
+    (
+        "바질",
+        "향긋한 잎을 수시로 수확할 수 있는 대표적인 실내 허브입니다.",
+        "햇빛이 잘 드는 창가에 두고 윗순을 따주면 풍성하게 자랍니다.",
+    ),
+    (
+        "딸기",
+        "하얀 꽃과 붉은 열매를 함께 감상할 수 있는 화분 인기 작물입니다.",
+        "물빠짐이 좋은 흙을 사용하고 꽃이 필 때 붓이나 손으로 수정해 주세요.",
+    ),
+]
+
+DEFAULT_CARE_TIPS: dict[str, dict[str, Any]] = {
+    "방울토마토": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "겉흙 2~3cm가 마르면 오전에 듬뿍 주기",
+            "points": [
+                "손가락 한 마디 깊이의 흙이 말랐을 때 화분 밑으로 물이 빠질 만큼 충분히 주세요.",
+                "잎이나 꽃에 직접 물을 뿌리지 말고 흙 표면에만 천천히 부어 곰팡이병을 예방하세요.",
+                "열매가 익기 시작할 때 물을 너무 많이 주면 열매가 갈라질 수 있어 간격을 조금 늘려주세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "깊이 25~30cm 이상 큰 화분 + 배수층 확보",
+            "points": [
+                "모종 화분에서 본잎이 5~6장 이상 자라 뿌리가 밑구멍에 보이면 지름·깊이 25cm 이상 화분으로 옮기세요.",
+                "바닥에 난석·마사토를 3cm 깔고 원예용 상토와 펄라이트(또는 훈탄)를 8:2 비율로 섞으면 배수가 좋아집니다.",
+                "옮겨심은 직후에는 물을 듬뿍 주고 2~3일간 직사광선을 피한 반그늘에서 뿌리 활착을 도와주세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "하루 6시간 햇빛 · 곁순 제거 · 지지대 고정",
+            "points": [
+                "원줄기와 잎 사이에서 나오는 작은 새순(곁순)을 일찍 따줘야 큰 줄기와 열매로 영양이 집중됩니다.",
+                "키가 30cm를 넘기면 지지대를 세우고 줄기를 8자 모양으로 느슨하게 묶어 쓰러짐을 막아주세요.",
+                "노란 꽃이 피면 손가락으로 꽃대를 살살 톡톡 건드려 주면 실내에서도 열매가 잘 맺힙니다.",
+            ],
+        },
+    },
+    "상추": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "겉흙이 마르기 전, 촉촉함 유지하기",
+            "points": [
+                "상추는 뿌리가 얕고 수분 요구량이 커서 겉흙이 마르기 시작할 때 바로 물을 주는 것이 좋습니다.",
+                "여름이나 따뜻한 실내에서는 아침 또는 해 진 뒤 서늘할 때 물을 주세요.",
+                "화분 받침에 물이 고여 있으면 뿌리가 썩으니 10분 뒤 남은 물은 꼭 버려주세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "폭이 넓은 플랜터 · 15~20cm 간격 유지",
+            "points": [
+                "깊이보다 가로 폭이 넓은 직사각형 플랜터(깊이 15~20cm)가 여러 포기를 키우기에 알맞습니다.",
+                "모종끼리 최소 15cm 간격을 두고 심어야 잎이 겹쳐 무르는 현상을 줄일 수 있습니다.",
+                "물빠짐이 좋은 일반 채소용 상토를 쓰고, 뿌리흙이 부서지지 않게 통째로 옮겨심으세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "선선한 15~22°C · 아래 잎부터 수확",
+            "points": [
+                "고온에 약하므로 25°C가 넘어가면 직사광선을 피하고 창문을 열어 통풍을 자주 시켜주세요.",
+                "수확할 때는 가운데 새순을 남기고 바깥쪽 큰 잎부터 떼어내면 계속 새 잎이 올라옵니다.",
+                "햇빛이 너무 부족하면 줄기만 길게 자라(웃자람) 잎이 얇아지므로 밝은 창가나 베란다에 두세요.",
+            ],
+        },
+    },
+    "고추": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "과습 주의! 흙이 충분히 마른 뒤 주기",
+            "points": [
+                "고추는 물에 오래 잠겨 있으면 역병과 뿌리 썩음이 생기기 쉬워 겉흙이 바짝 마른 뒤 듬뿍 주세요.",
+                "잎이 살짝 처지기 시작하거나 화분 무게가 가벼워졌을 때가 물 줄 타이밍입니다.",
+                "꽃이 피고 열매가 커지는 시기에는 수분 부족으로 꽃이 떨어질 수 있으니 주기를 일정하게 맞추세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "배수구 넓은 깊은 화분 + 지지대 필수",
+            "points": [
+                "뿌리가 깊고 넓게 뻗으므로 지름·깊이 28cm 이상의 넉넉한 화분으로 갈아주는 것이 좋습니다.",
+                "배수가 잘되도록 마사토·펄라이트를 20% 이상 섞고, 화분갈이 시 미리 지지대를 같이 꽂아 뿌리 손상을 막으세요.",
+                "본격적인 열매가 달리기 전(심은 지 3~4주 무렵)에 최종 화분으로 옮겨주면 가장 튼튼하게 자랍니다.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "첫 갈래 아래 곁순 제거 · 통풍과 수정",
+            "points": [
+                "줄기가 Y자로 처음 갈라지는 지점 아래의 곁순과 첫 꽃 1~2개는 따주면 이후 수확량이 늘어납니다.",
+                "실내에서는 바람이 적어 꽃가루가 잘 날리지 않으니 꽃이 필 때 가지를 살짝 흔들어 수분을 도와주세요.",
+                "통풍이 나쁘면 진딧물·총채벌레가 생기기 쉬우니 잎 뒷면을 수시로 살펴보세요.",
+            ],
+        },
+    },
+    "바질": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "오전에 흙 중심으로, 잎이 시들기 전에",
+            "points": [
+                "겉흙이 마르면 오전에 흙에만 물을 듬뿍 주되, 저녁 늦게 주면 과습으로 줄기가 무를 수 있습니다.",
+                "바질은 물이 부족하면 잎이 바로 축 처지지만 회복이 빠르므로 너무 늦지 않게 보충해 주세요.",
+                "잎에 물방울이 오래 맺히면 검은 반점이 생길 수 있어 잎에 물이 닿지 않게 주는 것이 좋습니다.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "모종 1포기당 15cm 이상 화분 권장",
+            "points": [
+                "마트나 화원에서 여러 포기가 함께 심겨 온 경우 포기별로 나누어 지름 15~20cm 화분에 심어야 잘 큽니다.",
+                "배수가 빠른 허브용 상토(상토 7 : 펄라이트/마사토 3)를 사용하면 뿌리 호흡이 원활합니다.",
+                "화분갈이 직후에는 시든 아래 잎 몇 장을 정리해 수분 증발을 줄여주세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "윗순 따기(적심)로 풍성하게 키우기",
+            "points": [
+                "줄기 끝 윗순을 마디 위에서 잘라주면 양옆에서 새 줄기가 2갈래로 나와 수북한 모양이 됩니다.",
+                "하얀 꽃대가 올라오면 잎의 향과 맛이 옅어지고 생장이 멈추므로 꽃대는 보이는 대로 잘라주세요.",
+                "추위에 매우 약한 열대 허브이므로 15°C 이하로 내려가면 실내 따뜻한 창가로 들여놓으세요.",
+            ],
+        },
+    },
+    "딸기": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "건조도 과습도 금물 · 관부 물 고임 주의",
+            "points": [
+                "겉흙이 마르면 화분 가장자리로 물을 주어 새순이 나오는 가운데(관부)에 물이 고여 썩지 않게 하세요.",
+                "꽃이 피고 열매가 커질 때는 수분이 많이 필요하므로 흙이 바짝 마르지 않게 2~3일 간격으로 점검하세요.",
+                "열매가 젖은 흙에 직접 닿으면 곰팡이가 피기 쉬우므로 짚이나 바크 등으로 받쳐주면 좋습니다.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "관부(새순 중심)가 흙에 묻히지 않게 심기",
+            "points": [
+                "가장 중요한 점은 줄기와 뿌리가 만나는 가운데 볼록한 부분(관부)이 흙에 파묻히지 않고 살짝 드러나게 심는 것입니다.",
+                "열매가 화분 밖으로 늘어질 수 있도록 깊이 20cm 안팎의 화분에 배수력이 좋은 흙(마사토·펄라이트 혼합)을 쓰세요.",
+                "묵은 갈색 잎은 화분갈이할 때 정리하고 새 뿌리가 다치지 않게 기존 흙을 살짝만 털어 옮기세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "붓으로 인공수정 · 런너(기어가는 줄기) 정리",
+            "points": [
+                "실내에서는 벌이 없어 흰 꽃이 피면 부드러운 붓이나 면봉으로 꽃 가운데를 둥글게 쓸어 수정해 주세요.",
+                "열매를 크게 키우려면 길게 뻗어 나오는 줄기(런너)와 시든 잎, 지나치게 작은 꽃봉오리는 정리해 주세요.",
+                "햇빛과 밤낮 온도 차가 있을수록 당도가 높아지므로 낮에는 햇빛이 잘 드는 베란다에 두세요.",
+            ],
+        },
+    },
+    "몬스테라": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "속흙까지 반 이상 마르면 듬뿍 주기",
+            "points": [
+                "나무젓가락을 흙 깊숙이 찔러 보아 마른 흙만 묻어 나올 때 물을 듬뿍 주세요(여름 주 1회, 겨울 2주 1회 전후).",
+                "과습에 약하므로 물 준 뒤 화분 받침의 물은 반드시 비워주세요.",
+                "공기가 건조하면 잎 끝이 탈 수 있어 가끔 잎 앞뒷면을 젖은 천으로 닦아주거나 가볍게 분무해 주세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "1~2년에 한 번, 통기성 좋은 굵은 배합토",
+            "points": [
+                "봄~초여름(4~6월)에 기존 화분보다 지름 3~5cm 큰 화분으로 옮겨심는 것이 안전합니다.",
+                "상토와 펄라이트, 바크(나무껍질)를 섞어 물과 공기가 잘 통하는 흙을 만들어 주세요.",
+                "갈색 공기뿌리(기근)는 자르지 말고 화분 안쪽으로 넣어주거나 수태봉에 기대어 자라게 하세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "밝은 간접광 · 잎 닦기로 광합성 돕기",
+            "points": [
+                "직사광선은 잎을 태울 수 있으므로 커튼을 거친 밝은 간접광이 드는 실내에 두세요.",
+                "잎에 먼지가 쌓이면 광합성과 호흡이 떨어지므로 젖은 극세사 천으로 한 달에 1~2번 닦아주세요.",
+                "찢어진 잎이 안 나온다면 빛이 부족하거나 아직 어린 개체일 수 있으니 조금 더 밝은 자리로 옮겨보세요.",
+            ],
+        },
+    },
+    "다육이": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "잎이 살짝 쭈글할 때 소량~보통으로",
+            "points": [
+                "흙이 완전히 바짝 마르고 아래쪽 잎이 탄력을 잃어 살짝 쭈글쭈글해질 때 물을 주세요(보통 2~4주 간격).",
+                "장마철이나 한여름 고온다습기·한겨울 영하권에는 물을 거의 끊고 건조하게 관리해야 무르지 않습니다.",
+                "물방울이 잎 사이에 고이면 햇빛에 타거나 썩을 수 있으니 흙 가장자리에만 주세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "마사토 60% 이상 · 분갈이 후 5일 뒤 물 주기",
+            "points": [
+                "물빠짐이 생명이므로 배양토 3~4 : 마사토(또는 펄라이트·산야초) 6~7 비율의 다육 전용 흙을 사용하세요.",
+                "화분갈이할 때 상처 난 잔뿌리는 가볍게 정리하고, 심은 바로 직후에는 물을 주지 마세요.",
+                "뿌리 상처가 아문 뒤(약 5~7일 후)부터 첫 물을 주어야 무름병을 막을 수 있습니다.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "강한 햇빛과 통풍이 색감과 모양의 핵심",
+            "points": [
+                "햇빛과 바람이 부족하면 줄기가 길쭉해지는 웃자람이 생기므로 가장 밝고 바람이 통하는 창가에 두세요.",
+                "무른 잎이나 말라비틀어진 하엽은 떼어내어 통풍을 확보하고 깍지벌레 서식을 예방하세요.",
+                "겨울철 실내에서는 창문 바로 옆 냉기(5°C 이하)를 피하되 해는 충분히 받게 배치하세요.",
+            ],
+        },
+    },
+    "로즈마리": {
+        "watering": {
+            "title": "물 주기",
+            "summary": "속흙까지 말랐을 때 듬뿍, 과습 엄금",
+            "points": [
+                "지중해 허브라 습한 것을 싫어합니다. 겉흙뿐 아니라 화분 속 3~4cm까지 마른 뒤 시원하게 주세요.",
+                "물 마름에 예민할 때는 아래 잎이 마르지만, 반대로 물을 너무 자주 주면 뿌리가 금방 상합니다.",
+                "물 주기 후 통풍이 잘되는 곳에 두어 화분 흙이 빠르게 숨 쉴 수 있게 해주세요.",
+            ],
+        },
+        "repotting": {
+            "title": "화분갈이",
+            "summary": "통풍 좋은 토분 + 굵은 모래/마사토 혼합",
+            "points": [
+                "수분이 잘 증발하는 토분(테라코타 화분)에 심으면 과습 실패 확률을 크게 낮출 수 있습니다.",
+                "상토 6 : 펄라이트·마사토 4 정도로 매우 배수가 좋은 흙을 사용하세요.",
+                "뿌리가 화분 안에 꽉 차면 봄이나 가을에 한 치수 큰 화분으로 옮겨주세요.",
+            ],
+        },
+        "growing": {
+            "title": "사육·재배 팁",
+            "summary": "충분한 직사광선과 맞바람 통풍이 생명",
+            "points": [
+                "실내 허브 중에서도 빛과 바람을 가장 많이 필요로 하므로 햇빛 잘 드는 베란다·창가가 적합합니다.",
+                "줄기가 목질화되기 전에 위쪽 새순을 주기적으로 잘라 요리용으로 쓰면 옆가지가 풍성해집니다.",
+                "잎에 흰 가루(흰가루병)가 보이면 즉시 통풍을 늘리고 감염된 가지를 잘라내세요.",
+            ],
+        },
+    },
+}
+
+CARE_TIP_ALIASES = {
+    "다육": "다육이",
+    "선인장": "다육이",
+    "스투키": "다육이",
+    "토마토": "방울토마토",
+    "방울 토마토": "방울토마토",
+    "체리토마토": "방울토마토",
+}
+
+DEFAULT_FALLBACK_TIPS: dict[str, Any] = {
+    "watering": {
+        "title": "물 주기",
+        "summary": "겉흙 2~3cm가 마르면 화분 밑까지 듬뿍",
+        "points": [
+            "달력 날짜보다 손가락으로 겉흙 2~3cm를 만져보고 말랐을 때 주는 것이 가장 정확합니다.",
+            "물은 화분 아래 배수구로 조금 흘러나올 정도로 넉넉히 주고, 받침에 고인 물은 10분 뒤 비워주세요.",
+            "겨울철이나 장마철에는 증발량이 줄어드니 평소보다 물 주는 간격을 늘려 과습을 예방하세요.",
+        ],
+    },
+    "repotting": {
+        "title": "화분갈이",
+        "summary": "배수구로 뿌리가 보이면 1~2치수 큰 화분으로",
+        "points": [
+            "화분 바닥 구멍으로 뿌리가 삐져나오거나 물을 주어도 흙이 잘 스며들지 않으면 분갈이 시기입니다.",
+            "화분 바닥에 난석·마사토로 배수층을 깔고, 상토에 펄라이트를 20% 정도 섞으면 뿌리가 잘 숨 쉽니다.",
+            "분갈이 후에는 반그늘에서 2~3일 적응시킨 뒤 원래의 밝은 자리로 옮겨주세요.",
+        ],
+    },
+    "growing": {
+        "title": "사육·재배 팁",
+        "summary": "밝은 간접광·하루 1회 환기·잎 뒷면 관찰",
+        "points": [
+            "식물 대부분은 정체된 공기에서 병해충이 생기기 쉬우니 하루 1번 이상 창문을 열어 공기를 순환시켜 주세요.",
+            "시들거나 누렇게 변한 아래쪽 잎은 가위로 정리해 병균 번식과 불필요한 영양 소모를 줄여주세요.",
+            "잎 앞면뿐 아니라 뒷면의 작은 반점·거미줄·날벌레 유무를 주 1회 확인하면 초기 대처가 쉬워집니다.",
+        ],
+    },
+}
+
+
+def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]:
+    """작물명과 현재 생장 단계에 맞는 물 주기·화분갈이·사육 팁을 반환합니다."""
+    clean_name = (crop_name or "").strip()
+    resolved_key = clean_name
+    if resolved_key not in DEFAULT_CARE_TIPS:
+        resolved_key = CARE_TIP_ALIASES.get(clean_name, "")
+    if not resolved_key:
+        for key in DEFAULT_CARE_TIPS:
+            if key in clean_name:
+                resolved_key = key
+                break
+
+    if resolved_key and resolved_key in DEFAULT_CARE_TIPS:
+        base = DEFAULT_CARE_TIPS[resolved_key]
+        is_fallback = False
+    else:
+        base = DEFAULT_FALLBACK_TIPS
+        is_fallback = True
+
+    stage_text = (growth_stage or "").strip()
+    stage_note = ""
+    if "모종" in stage_text:
+        stage_note = "현재 '모종' 단계예요. 뿌리가 자리 잡을 때까지 강한 직사광선과 과습만 주의해 주세요."
+    elif "개화" in stage_text or "꽃" in stage_text:
+        stage_note = "현재 '개화기'예요. 물 부족이나 과습 시 꽃이 떨어질 수 있으니 일정한 수분과 통풍을 유지하세요."
+    elif "수확" in stage_text or "열매" in stage_text:
+        stage_note = "현재 '수확·결실' 단계예요. 묵은 잎을 정리해 통풍을 확보하고 규칙적으로 수확해 주세요."
+    elif stage_text:
+        stage_note = f"현재 '{stage_text}' 단계예요. 일조량과 겉흙 마름 상태를 보며 변화를 일지로 기록해 보세요."
+
+    return {
+        "crop_name": clean_name or "내 식물",
+        "is_custom_fallback": is_fallback,
+        "stage_note": stage_note,
+        "watering": base["watering"],
+        "repotting": base["repotting"],
+        "growing": base["growing"],
+    }
 
 
 @contextmanager
@@ -101,6 +442,39 @@ def ensure_auth_schema() -> None:
             )
             """
         )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS post_likes (
+                post_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                PRIMARY KEY (post_id, user_id),
+                FOREIGN KEY (post_id) REFERENCES community_posts(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            """
+        )
+
+        # 기본 지원 작물 목록 보강 (기존 작물은 유지)
+        for crop_name, desc, guide in DEFAULT_CROPS:
+            conn.execute(
+                "INSERT OR IGNORE INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
+                (crop_name, desc, guide),
+            )
+
+        log_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(growth_logs)").fetchall()
+        }
+        if "watered" not in log_cols:
+            conn.execute(
+                "ALTER TABLE growth_logs ADD COLUMN watered INTEGER NOT NULL DEFAULT 0"
+            )
+        if "watering_amount" not in log_cols:
+            conn.execute(
+                "ALTER TABLE growth_logs ADD COLUMN watering_amount TEXT NOT NULL DEFAULT ''"
+            )
 
         # 기존 샘플 계정들에 비밀번호가 비어 있으면 체험용 기본 비밀번호('1234') 설정
         empty_pw_users = conn.execute(
@@ -361,14 +735,20 @@ def format_short_month_day(iso_date: str) -> str:
     return f"{parsed.month}월 {parsed.day}일"
 
 
+def format_today_label() -> str:
+    """오늘 날짜를 '12월 17일 목요일' 형식으로 반환합니다."""
+    today = date.today()
+    return f"{today.month}월 {today.day}일 {WEEKDAY_KO[today.weekday()]}요일"
+
+
 def compute_days_elapsed(started_at: str, target_date: str | None = None) -> int:
-    """심은 날짜부터 기준일(또는 특정 날짜)까지의 일차를 계산합니다."""
+    """심은 날짜부터 오늘(또는 특정 날짜)까지의 일차를 계산합니다."""
     try:
         start = datetime.strptime(started_at, "%Y-%m-%d").date()
         end = (
             datetime.strptime(target_date, "%Y-%m-%d").date()
             if target_date
-            else REFERENCE_DATE
+            else date.today()
         )
     except ValueError:
         return 1
@@ -376,13 +756,16 @@ def compute_days_elapsed(started_at: str, target_date: str | None = None) -> int
 
 
 def _format_relative_time(created_at: str) -> str:
-    """게시글 작성 시각을 읽기 쉬운 시간 표기로 변환합니다."""
+    """게시글 작성 시각을 현재 시각 기준으로 읽기 쉽게 변환합니다."""
     try:
         dt = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S")
-        ref = datetime(2026, 12, 4, 12, 15, 0)
-        diff_hours = int((ref - dt).total_seconds() // 3600)
-        if diff_hours <= 0:
+        diff_seconds = int((datetime.now() - dt).total_seconds())
+        if diff_seconds < 60:
             return "방금 전"
+        diff_minutes = diff_seconds // 60
+        if diff_minutes < 60:
+            return f"{diff_minutes}분 전"
+        diff_hours = diff_minutes // 60
         if diff_hours < 24:
             return f"{diff_hours}시간 전"
         return f"{diff_hours // 24}일 전"
@@ -398,14 +781,21 @@ def _normalize_asset_url(path: str) -> str:
     return f"/{path}"
 
 
-def get_app_bootstrap(user_id: int | None = None) -> dict[str, Any]:
+def get_app_bootstrap(
+    user_id: int | None = None, active_crop_id: int | None = None
+) -> dict[str, Any]:
     """로그인 여부에 따라 초기 화면 데이터를 반환합니다."""
+    today_iso = date.today().isoformat()
+    today_label = format_today_label()
     if user_id is None:
         return {
             "authenticated": False,
             "me": None,
-            "today_label": "12월 4일 금요일",
+            "today_iso": today_iso,
+            "today_label": today_label,
             "my_crop": None,
+            "my_crops": [],
+            "available_crops": [],
             "logs": [],
             "latest_inspected_log": None,
             "growers": [],
@@ -421,7 +811,7 @@ def get_app_bootstrap(user_id: int | None = None) -> dict[str, Any]:
             return get_app_bootstrap(None)
         me = dict(me_row)
 
-        my_crop_row = conn.execute(
+        crop_rows = conn.execute(
             """
             SELECT uc.id, uc.user_id, uc.crop_id, uc.nickname, uc.location,
                    uc.started_at, uc.growth_stage, uc.hero_image_path,
@@ -429,33 +819,181 @@ def get_app_bootstrap(user_id: int | None = None) -> dict[str, Any]:
             FROM user_crops uc
             JOIN crops c ON uc.crop_id = c.id
             WHERE uc.user_id = ?
-            LIMIT 1
+            ORDER BY uc.id ASC
             """,
             (me["id"],),
-        ).fetchone()
-        my_crop = dict(my_crop_row)
-        my_crop["days_elapsed"] = compute_days_elapsed(my_crop["started_at"])
-        my_crop["started_at_label"] = format_short_month_day(my_crop["started_at"])
-        my_crop["hero_image_url"] = _normalize_asset_url(my_crop["hero_image_path"])
+        ).fetchall()
 
-        logs = list_growth_logs(conn, my_crop["id"], my_crop["started_at"])
-        latest_inspected = next(
-            (log for log in logs if log["inspection"] is not None),
-            None,
-        )
-        growers = list_recommended_growers(conn, me["id"], my_crop["crop_id"])
-        posts = list_community_posts(conn, my_crop["crop_id"])
+        my_crops: list[dict[str, Any]] = []
+        for row in crop_rows:
+            item = dict(row)
+            item["days_elapsed"] = compute_days_elapsed(item["started_at"])
+            item["started_at_label"] = format_short_month_day(item["started_at"])
+            item["hero_image_url"] = _normalize_asset_url(
+                item["hero_image_path"] or "static/assets/home-hero.png"
+            )
+            item["care_tips"] = get_crop_care_tips(
+                item["crop_name"], item.get("growth_stage", "")
+            )
+            my_crops.append(item)
+
+        my_crop = None
+        if active_crop_id is not None:
+            my_crop = next((c for c in my_crops if c["id"] == active_crop_id), None)
+        if my_crop is None and my_crops:
+            my_crop = my_crops[0]
+
+        available_crops = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, name, description, care_guide FROM crops ORDER BY id ASC"
+            ).fetchall()
+        ]
+
+        if my_crop is not None:
+            logs = list_growth_logs(conn, my_crop["id"], my_crop["started_at"])
+            latest_inspected = next(
+                (log for log in logs if log["inspection"] is not None),
+                None,
+            )
+            growers = list_recommended_growers(conn, me["id"], my_crop["crop_id"])
+            posts = list_community_posts(conn, my_crop["crop_id"], me["id"])
+        else:
+            logs = []
+            latest_inspected = None
+            growers = []
+            posts = []
 
     return {
         "authenticated": True,
         "me": me,
-        "today_label": "12월 4일 금요일",
+        "today_iso": today_iso,
+        "today_label": today_label,
         "my_crop": my_crop,
+        "my_crops": my_crops,
+        "available_crops": available_crops,
         "logs": logs,
         "latest_inspected_log": latest_inspected,
         "growers": growers,
         "posts": posts,
     }
+
+
+def add_user_crop(
+    user_id: int,
+    crop_name: str,
+    nickname: str = "",
+    location: str = "베란다",
+    started_at: str | None = None,
+    growth_stage: str = "모종",
+    hero_image_path: str = "static/assets/home-hero.png",
+) -> int:
+    """사용자의 내 작물 목록에 새 식물을 추가합니다 (목록에 없는 식물도 자동 등록)."""
+    clean_crop = crop_name.strip()
+    if not clean_crop:
+        raise ValueError("식물 이름을 입력해 주세요.")
+    clean_nickname = nickname.strip() or clean_crop
+    clean_location = location.strip() or "베란다"
+    clean_started = (started_at or "").strip() or date.today().isoformat()
+    clean_stage = growth_stage.strip() or "모종"
+    clean_hero = hero_image_path.strip() or "static/assets/home-hero.png"
+
+    with get_conn() as conn:
+        cur = conn.cursor()
+        crop_row = cur.execute(
+            "SELECT id FROM crops WHERE lower(name) = lower(?) LIMIT 1",
+            (clean_crop,),
+        ).fetchone()
+        if crop_row is None:
+            cur.execute(
+                "INSERT INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
+                (
+                    clean_crop,
+                    f"사용자가 직접 등록한 {clean_crop} 작물입니다.",
+                    "햇빛, 물주기, 잎의 변화를 꾸준히 기록해 보세요.",
+                ),
+            )
+            crop_id = int(cur.lastrowid)
+        else:
+            crop_id = int(crop_row["id"])
+
+        cur.execute(
+            """
+            INSERT INTO user_crops (
+                user_id, crop_id, nickname, location, started_at, growth_stage, hero_image_path
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                crop_id,
+                clean_nickname,
+                clean_location,
+                clean_started,
+                clean_stage,
+                clean_hero,
+            ),
+        )
+        new_id = int(cur.lastrowid)
+        conn.commit()
+    return new_id
+
+
+def update_user_crop(
+    user_id: int,
+    user_crop_id: int,
+    nickname: str,
+    location: str,
+    started_at: str,
+    growth_stage: str,
+    hero_image_path: str | None = None,
+) -> bool:
+    """내 작물 정보(애칭, 위치, 심은 날짜, 생장 단계, 대표 사진)를 수정합니다."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, hero_image_path FROM user_crops WHERE id = ? AND user_id = ?",
+            (user_crop_id, user_id),
+        ).fetchone()
+        if row is None:
+            return False
+        next_hero = hero_image_path if hero_image_path else row["hero_image_path"]
+        conn.execute(
+            """
+            UPDATE user_crops
+            SET nickname = ?, location = ?, started_at = ?, growth_stage = ?, hero_image_path = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (
+                nickname.strip() or "내 식물",
+                location.strip() or "베란다",
+                started_at.strip() or date.today().isoformat(),
+                growth_stage.strip() or "생장기",
+                next_hero,
+                user_crop_id,
+                user_id,
+            ),
+        )
+        conn.commit()
+    return True
+
+
+def delete_user_crop(user_id: int, user_crop_id: int) -> tuple[bool, str]:
+    """내 작물을 삭제합니다 (최소 1개는 유지)."""
+    with get_conn() as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM user_crops WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()[0]
+        if count <= 1:
+            return False, "최소 1개의 식물은 등록되어 있어야 합니다."
+        cur = conn.execute(
+            "DELETE FROM user_crops WHERE id = ? AND user_id = ?",
+            (user_crop_id, user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return False, "삭제할 식물을 찾을 수 없습니다."
+    return True, "ok"
 
 
 def user_owns_crop(user_id: int, user_crop_id: int) -> bool:
@@ -475,10 +1013,12 @@ def list_growth_logs(
     rows = conn.execute(
         """
         SELECT gl.id, gl.user_crop_id, gl.log_date, gl.title, gl.image_path, gl.memo, gl.created_at,
+               gl.watered, gl.watering_amount,
                ai.id AS ai_id, ai.status AS ai_status, ai.badge_label AS ai_badge_label,
                ai.headline AS ai_headline, ai.summary AS ai_summary,
                ai.check_items_json AS ai_check_items_json,
-               ai.guidance AS ai_guidance, ai.disclaimer AS ai_disclaimer
+               ai.guidance AS ai_guidance, ai.disclaimer AS ai_disclaimer,
+               ai.raw_response AS ai_raw_response
         FROM growth_logs gl
         LEFT JOIN ai_inspections ai ON gl.id = ai.growth_log_id
         WHERE gl.user_crop_id = ?
@@ -496,15 +1036,25 @@ def list_growth_logs(
                 check_items = json.loads(item["ai_check_items_json"] or "[]")
             except json.JSONDecodeError:
                 check_items = []
+            try:
+                raw_data = json.loads(item.get("ai_raw_response") or "{}")
+                if not isinstance(raw_data, dict):
+                    raw_data = {}
+            except json.JSONDecodeError:
+                raw_data = {}
             inspection = {
                 "id": item["ai_id"],
                 "status": item["ai_status"],
                 "badge_label": item["ai_badge_label"],
                 "headline": item["ai_headline"],
                 "summary": item["ai_summary"],
+                "suspected_conditions": raw_data.get("suspected_conditions", []),
+                "cause_and_environment": raw_data.get("cause_and_environment", ""),
                 "check_items": check_items,
+                "action_guide": raw_data.get("action_guide", []),
                 "guidance": item["ai_guidance"],
                 "disclaimer": item["ai_disclaimer"],
+                "analysis_source": raw_data.get("analysis_source", ""),
             }
 
         result.append(
@@ -519,6 +1069,8 @@ def list_growth_logs(
                 "image_path": item["image_path"],
                 "image_url": _normalize_asset_url(item["image_path"]),
                 "memo": item["memo"],
+                "watered": bool(item.get("watered")),
+                "watering_amount": item.get("watering_amount") or "",
                 "inspection": inspection,
             }
         )
@@ -550,7 +1102,9 @@ def list_recommended_growers(
     return growers
 
 
-def list_community_posts(conn: sqlite3.Connection, crop_id: int) -> list[dict[str, Any]]:
+def list_community_posts(
+    conn: sqlite3.Connection, crop_id: int, viewer_user_id: int | None = None
+) -> list[dict[str, Any]]:
     """커뮤니티 경험 공유 게시글과 댓글을 조회합니다."""
     post_rows = conn.execute(
         """
@@ -564,6 +1118,14 @@ def list_community_posts(conn: sqlite3.Connection, crop_id: int) -> list[dict[st
         """,
         (crop_id,),
     ).fetchall()
+
+    liked_post_ids: set[int] = set()
+    if viewer_user_id is not None:
+        liked_rows = conn.execute(
+            "SELECT post_id FROM post_likes WHERE user_id = ?",
+            (viewer_user_id,),
+        ).fetchall()
+        liked_post_ids = {int(r["post_id"]) for r in liked_rows}
 
     posts: list[dict[str, Any]] = []
     for row in post_rows:
@@ -581,6 +1143,7 @@ def list_community_posts(conn: sqlite3.Connection, crop_id: int) -> list[dict[st
         comments = [dict(c) for c in comment_rows]
         post["comments"] = comments
         post["comments_count"] = len(comments)
+        post["liked_by_me"] = int(post["id"]) in liked_post_ids
         post["time_label"] = _format_relative_time(post["created_at"])
         post["image_url"] = _normalize_asset_url(post["image_path"])
         posts.append(post)
@@ -593,9 +1156,17 @@ def save_growth_log_with_inspection(
     image_path: str,
     memo: str,
     inspection: dict[str, Any] | None,
+    watered: bool = False,
+    watering_amount: str = "",
 ) -> int:
-    """새 성장 일지와 AI 점검 결과를 DB에 함께 저장하고 생성된 log_id를 반환합니다."""
-    clean_memo = memo.strip() or "오늘의 작물 상태를 기록했습니다."
+    """새 성장 일지와 물 주기 여부, AI 점검 결과를 DB에 함께 저장하고 생성된 log_id를 반환합니다."""
+    clean_amount = watering_amount.strip() if watered else ""
+    clean_memo = memo.strip()
+    if not clean_memo:
+        if watered:
+            clean_memo = f"물을 주었어요 ({clean_amount})." if clean_amount else "오늘 물을 주었어요."
+        else:
+            clean_memo = "오늘의 작물 상태를 기록했습니다."
     first_sentence = clean_memo.split(".")[0].strip()
     title = first_sentence[:22] + ("..." if len(first_sentence) > 22 else "")
 
@@ -603,10 +1174,18 @@ def save_growth_log_with_inspection(
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO growth_logs (user_crop_id, log_date, title, image_path, memo)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO growth_logs (user_crop_id, log_date, title, image_path, memo, watered, watering_amount)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_crop_id, log_date, title, image_path, clean_memo),
+            (
+                user_crop_id,
+                log_date,
+                title,
+                image_path,
+                clean_memo,
+                1 if watered else 0,
+                clean_amount,
+            ),
         )
         log_id = int(cur.lastrowid)
 
@@ -637,6 +1216,54 @@ def save_growth_log_with_inspection(
 
         conn.commit()
     return log_id
+
+
+def update_growth_log(
+    user_id: int,
+    log_id: int,
+    log_date: str,
+    memo: str,
+    watered: bool | None = None,
+    watering_amount: str | None = None,
+) -> bool:
+    """본인 소유 성장 일지의 날짜와 메모, 물 주기 기록을 수정합니다."""
+    clean_memo = memo.strip() or "오늘의 작물 상태를 기록했습니다."
+    first_sentence = clean_memo.split(".")[0].strip()
+    title = first_sentence[:22] + ("..." if len(first_sentence) > 22 else "")
+
+    with get_conn() as conn:
+        owner = conn.execute(
+            """
+            SELECT gl.id, gl.watered, gl.watering_amount
+            FROM growth_logs gl
+            JOIN user_crops uc ON gl.user_crop_id = uc.id
+            WHERE gl.id = ? AND uc.user_id = ?
+            """,
+            (log_id, user_id),
+        ).fetchone()
+        if owner is None:
+            return False
+
+        next_watered = int(owner["watered"]) if watered is None else (1 if watered else 0)
+        if next_watered:
+            next_amount = (
+                (owner["watering_amount"] or "")
+                if watering_amount is None
+                else watering_amount.strip()
+            )
+        else:
+            next_amount = ""
+
+        conn.execute(
+            """
+            UPDATE growth_logs
+            SET log_date = ?, title = ?, memo = ?, watered = ?, watering_amount = ?
+            WHERE id = ?
+            """,
+            (log_date, title, clean_memo, next_watered, next_amount, log_id),
+        )
+        conn.commit()
+    return True
 
 
 def get_messages_between(me_id: int, peer_id: int, crop_id: int) -> list[dict[str, Any]]:
@@ -692,19 +1319,51 @@ def insert_community_post(user_id: int, crop_id: int, title: str, content: str) 
     return post_id
 
 
-def increment_post_like(post_id: int) -> int:
-    """게시글 좋아요 수를 1 증가시키고 최신 개수를 반환합니다."""
+def toggle_post_like(post_id: int, user_id: int) -> dict[str, Any] | None:
+    """사용자당 1회만 좋아요를 허용하며, 다시 누르면 좋아요를 취소합니다."""
     with get_conn() as conn:
-        conn.execute(
-            "UPDATE community_posts SET likes_count = likes_count + 1 WHERE id = ?",
+        post_row = conn.execute(
+            "SELECT id, likes_count FROM community_posts WHERE id = ?",
             (post_id,),
-        )
+        ).fetchone()
+        if post_row is None:
+            return None
+
+        existing = conn.execute(
+            "SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?",
+            (post_id, user_id),
+        ).fetchone()
+
+        if existing is None:
+            conn.execute(
+                "INSERT INTO post_likes (post_id, user_id) VALUES (?, ?)",
+                (post_id, user_id),
+            )
+            conn.execute(
+                "UPDATE community_posts SET likes_count = likes_count + 1 WHERE id = ?",
+                (post_id,),
+            )
+            liked = True
+        else:
+            conn.execute(
+                "DELETE FROM post_likes WHERE post_id = ? AND user_id = ?",
+                (post_id, user_id),
+            )
+            conn.execute(
+                "UPDATE community_posts SET likes_count = MAX(0, likes_count - 1) WHERE id = ?",
+                (post_id,),
+            )
+            liked = False
+
         conn.commit()
-        row = conn.execute(
+        updated = conn.execute(
             "SELECT likes_count FROM community_posts WHERE id = ?",
             (post_id,),
         ).fetchone()
-    return int(row["likes_count"]) if row else 0
+    return {
+        "liked": liked,
+        "likes_count": int(updated["likes_count"]) if updated else 0,
+    }
 
 
 def insert_post_comment(post_id: int, user_id: int, content: str) -> dict[str, Any]:

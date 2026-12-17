@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from db import hash_password
+from db import DEFAULT_CROPS, hash_password
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "greenlog.db"
@@ -44,16 +44,15 @@ def seed_sample_data(conn: sqlite3.Connection) -> None:
     )
     chorok_id = cur.lastrowid
 
-    # 2. MVP 대상 작물 1종: 방울토마토
-    cur.execute(
-        "INSERT INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
-        (
-            "방울토마토",
-            "베란다와 텃밭에서 키우기 좋은 대표 가정용 작물입니다.",
-            "햇빛을 충분히 주고 겉흙이 마르면 물을 주세요. 잎 변화가 보이면 사진으로 기록해 두세요.",
-        ),
-    )
-    crop_id = cur.lastrowid
+    # 2. 기본 지원 작물 등록 (방울토마토 + 상추/고추/바질/딸기)
+    crop_id = 1
+    for idx, (c_name, c_desc, c_guide) in enumerate(DEFAULT_CROPS):
+        cur.execute(
+            "INSERT INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
+            (c_name, c_desc, c_guide),
+        )
+        if idx == 0:
+            crop_id = int(cur.lastrowid)
 
     # 3. 각 사용자가 키우는 방울토마토 (기준일 2026-12-04 기준 35일차/38일차/29일차)
     cur.execute(

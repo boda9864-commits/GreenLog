@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS growth_logs (
     title TEXT NOT NULL DEFAULT '',              -- 홈 최근 기록 요약 제목
     image_path TEXT NOT NULL DEFAULT '',         -- 저장된 사진 파일 경로
     memo TEXT NOT NULL DEFAULT '',               -- 재배 메모
+    watered INTEGER NOT NULL DEFAULT 0,          -- 물 주기 여부 (0: 안 줌, 1: 줌)
+    watering_amount TEXT NOT NULL DEFAULT '',    -- 물 준 양 (예: 조금, 적당히, 흠뻑)
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY (user_crop_id) REFERENCES user_crops(id) ON DELETE CASCADE
 );
@@ -107,6 +109,16 @@ CREATE TABLE IF NOT EXISTS community_comments (
     user_id INTEGER NOT NULL,
     content TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    FOREIGN KEY (post_id) REFERENCES community_posts(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 7-1. 게시글 좋아요 기록 (사용자당 1회 제한 및 취소 토글)
+CREATE TABLE IF NOT EXISTS post_likes (
+    post_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (post_id, user_id),
     FOREIGN KEY (post_id) REFERENCES community_posts(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
