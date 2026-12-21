@@ -2828,7 +2828,11 @@
         ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
         : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
 
-      const isMarketTab = filter.cropId === "market";
+      const activeMarketPosts = marketPosts.filter((mp) => mp.market_status !== "거래완료");
+      const completedMarketPosts = marketPosts.filter((mp) => mp.market_status === "거래완료");
+      const isMarketActiveTab = filter.cropId === "market";
+      const isMarketDoneTab = filter.cropId === "market_done";
+      const isMarketTab = isMarketActiveTab || isMarketDoneTab;
       let journalSectionHtml = "";
 
       const cropOptionsHtml = [
@@ -2837,14 +2841,17 @@
           const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
           return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
         }),
-        `<option value="market" ${isMarketTab ? "selected" : ""}>판매중인 식물 (${marketPosts.length})</option>`,
+        `<option value="market" ${isMarketActiveTab ? "selected" : ""}>거래중인 식물 (${activeMarketPosts.length})</option>`,
+        `<option value="market_done" ${isMarketDoneTab ? "selected" : ""}>거래완료 식물 (${completedMarketPosts.length})</option>`,
       ].join("");
 
       if (isMarketTab) {
-        const marketListHtml = marketPosts.length === 0
-          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">현재 판매중인 식물이 없어요.</p>`
+        const targetMarketPosts = isMarketDoneTab ? completedMarketPosts : activeMarketPosts;
+        const emptyMarketMsg = isMarketDoneTab ? "거래완료된 식물이 없어요." : "현재 거래중인 식물이 없어요.";
+        const marketListHtml = targetMarketPosts.length === 0
+          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">${emptyMarketMsg}</p>`
           : `<div style="display:flex;flex-direction:column;gap:8px;">
-              ${marketPosts.map((mp) => {
+              ${targetMarketPosts.map((mp) => {
                 const status = mp.market_status || "판매중";
                 const priceLabel = status === "나눔" || mp.price === 0
                   ? "무료 나눔"
@@ -2855,7 +2862,7 @@
                   <div class="user-profile-log-item">
                     <div class="market-meta-row" style="justify-content:space-between;">
                       <div style="display:flex;align-items:center;gap:6px;">
-                        <span class="market-status-badge">${escapeHtml(status)}</span>
+                        <span class="market-status-badge ${status === "거래완료" ? "done" : ""}">${escapeHtml(status)}</span>
                         <span class="market-price-text" style="font-size:14px;">${escapeHtml(priceLabel)}</span>
                       </div>
                       <span style="font-size:11px;color:var(--text-muted);">${escapeHtml(mp.time_label)}</span>
@@ -2879,7 +2886,7 @@
             <div class="field-group" style="flex:1;min-width:0;">
               <label class="field-label" for="profile-month-filter">월 필터</label>
               <select id="profile-month-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" disabled>
-                <option value="all">장터 판매글</option>
+                <option value="all">${isMarketDoneTab ? "장터 거래완료" : "장터 거래중"}</option>
               </select>
             </div>
           </div>

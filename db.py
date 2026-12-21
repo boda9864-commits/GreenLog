@@ -2105,7 +2105,7 @@ def get_user_public_profile(target_user_id: int, viewer_user_id: int) -> dict[st
             """
             SELECT id, title, content, price, market_status, image_path, created_at
             FROM community_posts
-            WHERE user_id = ? AND board_key = 'market' AND market_status != '거래완료'
+            WHERE user_id = ? AND board_key = 'market'
             ORDER BY created_at DESC, id DESC
             LIMIT 50
             """,
