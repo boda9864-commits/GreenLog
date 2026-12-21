@@ -21,6 +21,7 @@ from db import (
     create_session,
     create_user,
     create_verification_code,
+    delete_community_post,
     delete_growth_log,
     delete_post_comment,
     delete_session,
@@ -616,6 +617,19 @@ def api_delete_comment(
     deleted = delete_post_comment(user_id=user["id"], comment_id=comment_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="삭제할 댓글을 찾을 수 없습니다.")
+    return JSONResponse(
+        {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
+    )
+
+
+@app.delete("/api/posts/{post_id}")
+def api_delete_post(
+    request: Request, post_id: int, crop_id: int | None = None
+) -> JSONResponse:
+    user = _require_current_user(request)
+    deleted = delete_community_post(user_id=user["id"], post_id=post_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="삭제할 게시글을 찾을 수 없습니다.")
     return JSONResponse(
         {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
     )

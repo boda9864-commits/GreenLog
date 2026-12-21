@@ -1450,3 +1450,14 @@ def delete_post_comment(user_id: int, comment_id: int) -> bool:
         )
         conn.commit()
     return cur.rowcount > 0
+
+
+def delete_community_post(user_id: int, post_id: int) -> bool:
+    """본인이 작성한 커뮤니티 게시글을 삭제합니다."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            "DELETE FROM community_posts WHERE id = ? AND user_id = ?",
+            (post_id, user_id),
+        )
+        conn.commit()
+    return cur.rowcount > 0

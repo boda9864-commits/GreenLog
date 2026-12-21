@@ -1124,7 +1124,10 @@
 
         return `
           <article class="post-card">
-            <span class="post-meta">${escapeHtml(post.author_nickname)} · ${escapeHtml(post.time_label)}</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="post-meta">${escapeHtml(post.author_nickname)} · ${escapeHtml(post.time_label)}</span>
+              ${post.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deletePost(${post.id})">삭제</button>` : ""}
+            </div>
             <h2 class="post-title">${escapeHtml(post.title)}</h2>
             <p class="post-body">${escapeHtml(post.content)}</p>
             <div class="post-actions">
@@ -2237,6 +2240,23 @@
       state.bootstrap = data.bootstrap;
       render();
       showToast("댓글이 삭제되었습니다.");
+    }
+
+    async function deletePost(postId) {
+      if (!window.confirm("이 게시글을 삭제할까요?")) return;
+      const activeId = state.bootstrap.my_crop?.id;
+      const res = await fetch(`/api/posts/${postId}${activeId ? `?crop_id=${activeId}` : ""}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "게시글 삭제에 실패했습니다.");
+        return;
+      }
+      state.openCommentPosts.delete(postId);
+      state.bootstrap = data.bootstrap;
+      render();
+      showToast("게시글이 삭제되었습니다.");
     }
 
     updateStatusClock();
