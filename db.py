@@ -697,6 +697,8 @@ def ensure_auth_schema() -> None:
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watering_amount TEXT NOT NULL DEFAULT ''")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS care_tags TEXT NOT NULL DEFAULT '[]'")
             conn.execute("ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS board_key TEXT NOT NULL DEFAULT 'custom'")
+            conn.execute("ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS price INTEGER")
+            conn.execute("ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS market_status TEXT NOT NULL DEFAULT ''")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS uploaded_files (
@@ -743,6 +745,14 @@ def ensure_auth_schema() -> None:
         if "board_key" not in post_cols:
             conn.execute(
                 "ALTER TABLE community_posts ADD COLUMN board_key TEXT NOT NULL DEFAULT 'custom'"
+            )
+        if "price" not in post_cols:
+            conn.execute(
+                "ALTER TABLE community_posts ADD COLUMN price INTEGER"
+            )
+        if "market_status" not in post_cols:
+            conn.execute(
+                "ALTER TABLE community_posts ADD COLUMN market_status TEXT NOT NULL DEFAULT ''"
             )
 
         conn.execute(
@@ -1514,8 +1524,8 @@ def list_community_posts(
     if clean_board == "custom" and crop_id is not None:
         post_rows = conn.execute(
             """
-            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.growth_log_id, cp.title,
-                   cp.content, cp.image_path, cp.likes_count, cp.created_at,
+            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.price, cp.market_status,
+                   cp.growth_log_id, cp.title, cp.content, cp.image_path, cp.likes_count, cp.created_at,
                    u.nickname AS author_nickname
             FROM community_posts cp
             JOIN users u ON cp.user_id = u.id
@@ -1527,8 +1537,8 @@ def list_community_posts(
     else:
         post_rows = conn.execute(
             """
-            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.growth_log_id, cp.title,
-                   cp.content, cp.image_path, cp.likes_count, cp.created_at,
+            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.price, cp.market_status,
+                   cp.growth_log_id, cp.title, cp.content, cp.image_path, cp.likes_count, cp.created_at,
                    u.nickname AS author_nickname
             FROM community_posts cp
             JOIN users u ON cp.user_id = u.id
@@ -1814,10 +1824,24 @@ def insert_community_post(
     growth_log_id: int | None = None,
     image_path: str = "",
     board_key: str = "foliage",
+    price: int | None = None,
+    market_status: str = "",
 ) -> int:
-    """새 커뮤니티 경험 공유 글을 DB에 저장합니다 (게시판·성장 일지·사진 연동 지원)."""
+    """새 커뮤니티 경험 공유 글을 DB에 저장합니다 (게시판·가격·성장 일지·사진 연동 지원)."""
     clean_board = normalize_board_key(board_key)
     clean_image = (image_path or "").strip()
+    clean_status = (market_status or "").strip() if clean_board == "market" else ""
+    clean_price: int | None = None
+    if clean_board == "market":
+        if clean_status not in ("판매중", "나눔", "가격 협의", "거래완료"):
+            clean_status = "판매중"
+        if clean_status == "나눔":
+            clean_price = 0
+        elif clean_status == "가격 협의":
+            clean_price = None
+        elif price is not None and price >= 0:
+            clean_price = int(price)
+
     verified_log_id: int | None = None
     with get_conn() as conn:
         resolved_crop_id = crop_id
@@ -1843,14 +1867,32 @@ def insert_community_post(
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO community_posts (user_id, crop_id, board_key, growth_log_id, title, content, image_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO community_posts (user_id, crop_id, board_key, price, market_status, growth_log_id, title, content, image_path)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_id, resolved_crop_id, clean_board, verified_log_id, title.strip(), content.strip(), clean_image),
+            (user_id, resolved_crop_id, clean_board, clean_price, clean_status, verified_log_id, title.strip(), content.strip(), clean_image),
         )
         post_id = int(cur.lastrowid)
         conn.commit()
     return post_id
+
+
+def toggle_market_post_status(user_id: int, post_id: int) -> str | None:
+    """장터 게시글 작성자가 판매중 ↔ 거래완료 상태를 전환합니다."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, board_key, market_status FROM community_posts WHERE id = ? AND user_id = ?",
+            (post_id, user_id),
+        ).fetchone()
+        if row is None or row["board_key"] != "market":
+            return None
+        next_status = "판매중" if row["market_status"] == "거래완료" else "거래완료"
+        conn.execute(
+            "UPDATE community_posts SET market_status = ? WHERE id = ? AND user_id = ?",
+            (next_status, post_id, user_id),
+        )
+        conn.commit()
+    return next_status
 
 
 def toggle_post_like(post_id: int, user_id: int) -> dict[str, Any] | None:

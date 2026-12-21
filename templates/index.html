@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-6" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-7" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -112,13 +112,29 @@
         <form id="post-form" onsubmit="submitNewPost(event)" style="display: flex; flex-direction: column; gap: 10px;">
           <div class="field-group">
             <label class="field-label" for="post-board-select">게시판 선택</label>
-            <select id="post-board-select" class="modal-field-input">
+            <select id="post-board-select" class="modal-field-input" onchange="togglePostMarketFields()">
               <option value="foliage">관엽·열대식물 (메인)</option>
               <option value="custom">맞춤 게시판 (내 식물 자동매칭)</option>
               <option value="succulent">다육·선인장</option>
               <option value="herb_garden">허브·베란다 텃밭</option>
               <option value="market">장터 게시판</option>
             </select>
+          </div>
+          <div id="post-market-fields" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:var(--bg-app);border:1px solid var(--border-soft);">
+            <div style="display:flex;gap:8px;">
+              <div class="field-group" style="flex:1;">
+                <label class="field-label" for="post-market-status">거래 유형</label>
+                <select id="post-market-status" class="modal-field-input" onchange="handlePostMarketStatusChange()">
+                  <option value="판매중">판매</option>
+                  <option value="나눔">무료 나눔</option>
+                  <option value="가격 협의">가격 협의</option>
+                </select>
+              </div>
+              <div class="field-group" style="flex:1.4;">
+                <label class="field-label" for="post-market-price">판매 가격 (원)</label>
+                <input id="post-market-price" class="modal-field-input" type="number" min="0" step="100" placeholder="예: 10000" />
+              </div>
+            </div>
           </div>
           <div class="field-group">
             <label class="field-label" for="post-photo-input">사진 첨부 (선택)</label>
@@ -1222,6 +1238,14 @@
           </div>
         `).join("");
 
+        const isMarket = post.board_key === "market" || Boolean(post.market_status);
+        const marketStatus = post.market_status || "판매중";
+        const priceLabel = marketStatus === "나눔" || post.price === 0
+          ? "무료 나눔"
+          : (post.price !== null && post.price !== undefined
+              ? `${Number(post.price).toLocaleString()}원`
+              : "가격 협의");
+
         return `
           <article class="post-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1229,8 +1253,17 @@
                 <button type="button" class="profile-link-inline" onclick="openUserProfileModal(${post.user_id})">${escapeHtml(post.author_nickname)}</button>
                 · ${escapeHtml(post.time_label)}
               </span>
-              ${post.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deletePost(${post.id})">삭제</button>` : ""}
+              <div style="display:flex;align-items:center;gap:6px;">
+                ${post.user_id === meId && isMarket ? `<button type="button" class="market-status-toggle-btn" onclick="toggleMarketStatus(${post.id})">${marketStatus === "거래완료" ? "판매중으로" : "거래완료"}</button>` : ""}
+                ${post.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deletePost(${post.id})">삭제</button>` : ""}
+              </div>
             </div>
+            ${isMarket ? `
+              <div class="market-meta-row">
+                <span class="market-status-badge ${marketStatus === "거래완료" ? "done" : ""}">${escapeHtml(marketStatus)}</span>
+                <span class="market-price-text">${escapeHtml(priceLabel)}</span>
+              </div>
+            ` : ""}
             <h2 class="post-title">${escapeHtml(post.title)}</h2>
             ${post.image_url ? `<img class="post-photo-img" src="${escapeHtml(post.image_url)}" alt="${escapeHtml(post.title)} 사진" />` : ""}
             <p class="post-body">${escapeHtml(post.content)}</p>
@@ -2265,8 +2298,58 @@
       document.getElementById("post-content-input").value = "";
       const photoInput = document.getElementById("post-photo-input");
       if (photoInput) photoInput.value = "";
+      const statusEl = document.getElementById("post-market-status");
+      if (statusEl) statusEl.value = "판매중";
+      const priceEl = document.getElementById("post-market-price");
+      if (priceEl) {
+        priceEl.value = "";
+        priceEl.disabled = false;
+      }
+      togglePostMarketFields();
       renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
+    }
+
+    function togglePostMarketFields() {
+      const boardVal = document.getElementById("post-board-select")?.value;
+      const box = document.getElementById("post-market-fields");
+      if (!box) return;
+      if (boardVal === "market") {
+        box.classList.remove("hidden");
+        handlePostMarketStatusChange();
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function handlePostMarketStatusChange() {
+      const statusVal = document.getElementById("post-market-status")?.value;
+      const priceEl = document.getElementById("post-market-price");
+      if (!priceEl) return;
+      if (statusVal === "나눔") {
+        priceEl.value = "0";
+        priceEl.disabled = true;
+      } else if (statusVal === "가격 협의") {
+        priceEl.value = "";
+        priceEl.disabled = true;
+      } else {
+        priceEl.disabled = false;
+      }
+    }
+
+    async function toggleMarketStatus(postId) {
+      const activeId = state.bootstrap.my_crop?.id;
+      const res = await fetch(`/api/posts/${postId}/market-status${activeId ? `?crop_id=${activeId}` : ""}`, {
+        method: "PATCH",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "거래 상태 변경에 실패했습니다.");
+        return;
+      }
+      state.bootstrap = data.bootstrap;
+      render();
+      showToast(`거래 상태가 '${data.market_status}'(으)로 변경되었습니다.`);
     }
 
     function openShareLogModal(logId) {
@@ -2281,14 +2364,65 @@
       document.getElementById("post-modal-title").textContent = "성장 일지 경험 공유";
       const boardSelect = document.getElementById("post-board-select");
       if (boardSelect) boardSelect.value = "custom";
+      togglePostMarketFields();
       const subEl = document.getElementById("post-modal-sub");
       if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 맞춤 게시판에 올립니다.`;
       document.getElementById("post-title-input").value = "";
       document.getElementById("post-content-input").value = "";
       const photoInput = document.getElementById("post-photo-input");
       if (photoInput) photoInput.value = "";
+      const statusEl = document.getElementById("post-market-status");
+      if (statusEl) statusEl.value = "판매중";
+      const priceEl = document.getElementById("post-market-price");
+      if (priceEl) {
+        priceEl.value = "";
+        priceEl.disabled = false;
+      }
+      togglePostMarketFields();
       renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
+    }
+
+    function togglePostMarketFields() {
+      const boardVal = document.getElementById("post-board-select")?.value;
+      const box = document.getElementById("post-market-fields");
+      if (!box) return;
+      if (boardVal === "market") {
+        box.classList.remove("hidden");
+        handlePostMarketStatusChange();
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function handlePostMarketStatusChange() {
+      const statusVal = document.getElementById("post-market-status")?.value;
+      const priceEl = document.getElementById("post-market-price");
+      if (!priceEl) return;
+      if (statusVal === "나눔") {
+        priceEl.value = "0";
+        priceEl.disabled = true;
+      } else if (statusVal === "가격 협의") {
+        priceEl.value = "";
+        priceEl.disabled = true;
+      } else {
+        priceEl.disabled = false;
+      }
+    }
+
+    async function toggleMarketStatus(postId) {
+      const activeId = state.bootstrap.my_crop?.id;
+      const res = await fetch(`/api/posts/${postId}/market-status${activeId ? `?crop_id=${activeId}` : ""}`, {
+        method: "PATCH",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "거래 상태 변경에 실패했습니다.");
+        return;
+      }
+      state.bootstrap = data.bootstrap;
+      render();
+      showToast(`거래 상태가 '${data.market_status}'(으)로 변경되었습니다.`);
     }
 
     function renderPostModalPhoto() {
@@ -2356,6 +2490,12 @@
         formData.append("growth_log_id", String(state.postDraft.growthLogId));
       }
       formData.append("image_path", state.postDraft.imagePath || "");
+      if (boardKey === "market") {
+        const marketStatus = document.getElementById("post-market-status")?.value || "판매중";
+        const marketPrice = document.getElementById("post-market-price")?.value.trim() || "";
+        formData.append("market_status", marketStatus);
+        formData.append("price", marketPrice);
+      }
       if (selectedFile) {
         formData.append("photo", selectedFile);
       }

@@ -40,6 +40,7 @@ from db import (
     save_growth_log_with_inspection,
     save_uploaded_file_blob,
     toggle_post_like,
+    toggle_market_post_status,
     update_growth_log,
     update_user_crop,
     update_user_password,
@@ -598,11 +599,22 @@ async def api_create_post(
     growth_log_id: int | None = Form(None),
     image_path: str = Form(""),
     board_key: str = Form("foliage"),
+    price: str = Form(""),
+    market_status: str = Form(""),
     photo: UploadFile | None = File(default=None),
 ) -> JSONResponse:
     user = _require_current_user(request)
     if not title.strip() or not content.strip():
         raise HTTPException(status_code=400, detail="제목과 내용을 모두 입력해 주세요.")
+    parsed_price: int | None = None
+    if price.strip():
+        try:
+            parsed_price = int(price.strip())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="판매 가격은 숫자로 입력해 주세요.") from exc
+        if parsed_price < 0:
+            raise HTTPException(status_code=400, detail="판매 가격은 0원 이상이어야 합니다.")
+
     uploaded_path = await _save_uploaded_image(photo) if photo is not None and photo.filename else None
     final_image_path = uploaded_path if uploaded_path else image_path
     post_id = insert_community_post(
@@ -613,6 +625,8 @@ async def api_create_post(
         growth_log_id=growth_log_id,
         image_path=final_image_path,
         board_key=board_key,
+        price=parsed_price,
+        market_status=market_status,
     )
     return JSONResponse(
         {
@@ -620,6 +634,23 @@ async def api_create_post(
             "bootstrap": get_app_bootstrap(
                 user["id"], active_crop_id=user_crop_id, board_key=board_key
             ),
+        }
+    )
+
+
+@app.patch("/api/posts/{post_id}/market-status")
+def api_toggle_market_status(
+    request: Request, post_id: int, crop_id: int | None = None
+) -> JSONResponse:
+    user = _require_current_user(request)
+    next_status = toggle_market_post_status(user_id=user["id"], post_id=post_id)
+    if next_status is None:
+        raise HTTPException(status_code=404, detail="장터 게시글을 찾을 수 없습니다.")
+    return JSONResponse(
+        {
+            "ok": True,
+            "market_status": next_status,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id, board_key="market"),
         }
     )
 

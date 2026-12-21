@@ -95,6 +95,8 @@ POSTGRES_SCHEMA_STATEMENTS = [
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         crop_id INTEGER NOT NULL REFERENCES crops(id) ON DELETE CASCADE,
         board_key TEXT NOT NULL DEFAULT 'custom',
+        price INTEGER,
+        market_status TEXT NOT NULL DEFAULT '',
         growth_log_id INTEGER REFERENCES growth_logs(id) ON DELETE SET NULL,
         title TEXT NOT NULL,
         content TEXT NOT NULL,

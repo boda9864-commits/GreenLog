@@ -2421,6 +2421,44 @@ button {
   line-height: 1.45;
 }
 
+.market-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.market-status-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-primary);
+}
+
+.market-status-badge.done {
+  background: #ecefed;
+  color: var(--text-muted);
+}
+
+.market-price-text {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.market-status-toggle-btn {
+  border: 1px solid #cce3cd;
+  background: var(--green-soft);
+  color: var(--green-primary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 @media (max-width: 430px) {
   body {
     padding: 0;

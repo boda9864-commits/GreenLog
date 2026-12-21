@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS community_posts (
     user_id INTEGER NOT NULL,
     crop_id INTEGER NOT NULL,
     board_key TEXT NOT NULL DEFAULT 'custom',    -- 게시판 구분 (foliage, custom, succulent, herb_garden, market)
+    price INTEGER,                               -- 장터 게시판 판매 가격 (원, NULL이면 미지정)
+    market_status TEXT NOT NULL DEFAULT '',      -- 장터 거래 상태 ('판매중', '나눔', '가격 협의', '거래완료')
     growth_log_id INTEGER,                       -- 선택: 내 성장 일지를 공유할 때 연결
     title TEXT NOT NULL,
     content TEXT NOT NULL,
