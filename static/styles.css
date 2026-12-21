@@ -2669,6 +2669,17 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.karrot-quick-btn.active .karrot-quick-circle {
+  background: var(--green-primary);
+  color: #ffffff;
+}
+
+.karrot-quick-btn.active .karrot-quick-label {
+  color: var(--green-primary);
+  font-weight: 800;
 }
 
 .karrot-quick-label {

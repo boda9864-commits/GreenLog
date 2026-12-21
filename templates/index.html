@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-9" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-10" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -2943,8 +2943,14 @@
       }
     }
 
+    function switchViewedProfileSection(section) {
+      if (!state.viewedProfileFilter) state.viewedProfileFilter = { section: "journal", cropId: "all", month: "all" };
+      state.viewedProfileFilter.section = section;
+      renderUserProfileModalBody();
+    }
+
     function updateUserProfileFilter(kind, value) {
-      if (!state.viewedProfileFilter) state.viewedProfileFilter = { cropId: "all", month: "all" };
+      if (!state.viewedProfileFilter) state.viewedProfileFilter = { section: "journal", cropId: "all", month: "all" };
       if (kind === "crop") {
         state.viewedProfileFilter.cropId = value;
         const logs = state.viewedProfileData?.logs || [];
@@ -2974,34 +2980,27 @@
       const crops = data.crops || [];
       const allLogs = data.logs || [];
       const marketPosts = data.market_posts || [];
-      const filter = state.viewedProfileFilter || { cropId: "all", month: "all" };
+      const filter = state.viewedProfileFilter || { section: "journal", cropId: "all", month: "all" };
+      const activeSection = filter.section || (filter.cropId === "market" || filter.cropId === "market_done" ? filter.cropId : "journal");
 
       const avatarHtml = u.avatar_url
-        ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
-        : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
+        ? `<img class="karrot-avatar" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
+        : `<div class="karrot-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
+      const regionTag = `${u.region || "지역 미설정"} #${u.id}`;
 
       const activeMarketPosts = marketPosts.filter((mp) => mp.market_status !== "거래완료");
       const completedMarketPosts = marketPosts.filter((mp) => mp.market_status === "거래완료");
-      const isMarketActiveTab = filter.cropId === "market";
-      const isMarketDoneTab = filter.cropId === "market_done";
-      const isMarketTab = isMarketActiveTab || isMarketDoneTab;
-      let journalSectionHtml = "";
 
-      const cropOptionsHtml = [
-        `<option value="all" ${filter.cropId === "all" ? "selected" : ""}>전체 식물 (${crops.length})</option>`,
-        ...crops.map((c) => {
-          const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
-          return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
-        }),
-        `<option value="market" ${isMarketActiveTab ? "selected" : ""}>거래중인 식물 (${activeMarketPosts.length})</option>`,
-        `<option value="market_done" ${isMarketDoneTab ? "selected" : ""}>거래완료 식물 (${completedMarketPosts.length})</option>`,
-      ].join("");
+      let contentHtml = "";
+      let sectionTitle = "성장 일지";
 
-      if (isMarketTab) {
-        const targetMarketPosts = isMarketDoneTab ? completedMarketPosts : activeMarketPosts;
-        const emptyMarketMsg = isMarketDoneTab ? "거래완료된 식물이 없어요." : "현재 거래중인 식물이 없어요.";
-        const marketListHtml = targetMarketPosts.length === 0
-          ? `<p class="page-sub" style="margin:10px 0;text-align:center;">${emptyMarketMsg}</p>`
+      if (activeSection === "market" || activeSection === "market_done") {
+        const isDone = activeSection === "market_done";
+        sectionTitle = isDone ? `거래완료 식물 (${completedMarketPosts.length})` : `거래중인 식물 (${activeMarketPosts.length})`;
+        const targetMarketPosts = isDone ? completedMarketPosts : activeMarketPosts;
+        const emptyMarketMsg = isDone ? "거래완료된 식물이 없어요." : "현재 거래중인 식물이 없어요.";
+        contentHtml = targetMarketPosts.length === 0
+          ? `<p class="page-sub" style="margin:12px 0;text-align:center;">${emptyMarketMsg}</p>`
           : `<div class="user-profile-timeline">
               ${targetMarketPosts.map((mp) => {
                 const status = mp.market_status || "판매중";
@@ -3026,31 +3025,24 @@
                 `;
               }).join("")}
             </div>`;
-
-        journalSectionHtml = `
-          <div class="user-profile-filters">
-            <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
-              ${cropOptionsHtml}
-            </select>
-            <select id="profile-month-filter" class="user-profile-select" aria-label="월 필터" disabled>
-              <option value="all">${isMarketDoneTab ? "장터 거래완료" : "장터 거래중"}</option>
-            </select>
-          </div>
-          ${marketListHtml}
-        `;
       } else if (data.journal_hidden) {
-        journalSectionHtml = `
-          <div class="user-profile-filters">
-            <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
-              ${cropOptionsHtml}
-            </select>
-          </div>
+        sectionTitle = "성장 일지";
+        contentHtml = `
           <div class="user-profile-privacy-box">
             🔒 <strong>비공개 설정된 일지입니다</strong><br />
             이 재배자가 성장 일지를 비공개로 설정해 열람할 수 없어요.
           </div>
         `;
       } else {
+        sectionTitle = `성장 일지 · 키우는 식물 ${crops.length}종`;
+        const cropOptionsHtml = [
+          `<option value="all" ${filter.cropId === "all" ? "selected" : ""}>전체 식물 (${crops.length})</option>`,
+          ...crops.map((c) => {
+            const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
+            return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
+          }),
+        ].join("");
+
         const cropScopedLogs = filter.cropId === "all"
           ? allLogs
           : allLogs.filter((l) => String(l.user_crop_id) === filter.cropId);
@@ -3068,7 +3060,7 @@
         ].join("");
 
         const logsListHtml = filteredLogs.length === 0
-          ? `<p class="page-sub" style="margin:10px 0;text-align:center;">선택한 조건에 맞는 성장 일지가 없어요.</p>`
+          ? `<p class="page-sub" style="margin:12px 0;text-align:center;">선택한 조건에 맞는 성장 일지가 없어요.</p>`
           : `<div class="user-profile-timeline">
               ${filteredLogs.map((log) => `
                 <div class="user-profile-timeline-item">
@@ -3082,7 +3074,7 @@
               `).join("")}
             </div>`;
 
-        journalSectionHtml = `
+        contentHtml = `
           <div class="user-profile-filters">
             <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
               ${cropOptionsHtml}
@@ -3096,23 +3088,65 @@
       }
 
       bodyEl.innerHTML = `
-        <div class="user-profile-header">
-          ${avatarHtml}
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
-            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")} · 식물 ${crops.length}종</div>
+        <div style="margin:-6px -16px -16px;display:flex;flex-direction:column;">
+          <div class="karrot-profile-top" style="padding:10px 16px 14px;cursor:default;">
+            ${avatarHtml}
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:17px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(regionTag)}</div>
+            </div>
+            ${!u.is_me ? `
+              <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
+                <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
+                <span>대화하기</span>
+              </button>
+            ` : `
+              <button type="button" class="modal-close-btn" onclick="closeUserProfileModal(); openEditProfileModal()">수정</button>
+            `}
           </div>
-          ${!u.is_me ? `
-            <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
-              <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
-              <span>대화하기</span>
+
+          <div class="karrot-banner" style="margin:0 16px 14px;cursor:default;">
+            <span class="karrot-banner-brand">자기소개</span>
+            <span class="karrot-banner-text" style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${u.bio ? escapeHtml(u.bio) : "등록된 자기소개가 없어요"}</span>
+          </div>
+
+          <div class="karrot-quick-grid" style="padding:2px 16px 16px;">
+            <button type="button" class="karrot-quick-btn ${activeSection === "journal" ? "active" : ""}" onclick="switchViewedProfileSection('journal')">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">성장 일지</span>
             </button>
-          ` : ""}
+            <button type="button" class="karrot-quick-btn ${activeSection === "market" ? "active" : ""}" onclick="switchViewedProfileSection('market')">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                  <line x1="3" y1="6" x2="21" y2="6"></line>
+                  <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">거래중인 식물</span>
+            </button>
+            <button type="button" class="karrot-quick-btn ${activeSection === "market_done" ? "active" : ""}" onclick="switchViewedProfileSection('market_done')">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">거래완료 식물</span>
+            </button>
+          </div>
+
+          <div class="karrot-divider"></div>
+
+          <div style="padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;">
+            <div style="font-size:14px;font-weight:800;color:var(--text-main);">${escapeHtml(sectionTitle)}</div>
+            ${contentHtml}
+          </div>
         </div>
-
-        ${u.bio ? `<div class="user-profile-bio-clean">${escapeHtml(u.bio)}</div>` : ""}
-
-        ${journalSectionHtml}
       `;
     }
 
