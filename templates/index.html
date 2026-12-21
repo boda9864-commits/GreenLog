@@ -2772,33 +2772,98 @@
           bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">${escapeHtml(data.detail || "프로필을 불러올 수 없습니다.")}</p>`;
           return;
         }
-        const u = data.user;
-        if (titleEl) titleEl.textContent = `${u.nickname}님의 프로필`;
+        state.viewedProfileData = data;
+        const firstCropId = (data.crops && data.crops.length > 0) ? String(data.crops[0].id) : "all";
+        const firstCropLogs = firstCropId === "all"
+          ? (data.logs || [])
+          : (data.logs || []).filter((l) => String(l.user_crop_id) === firstCropId);
+        const latestMonth = firstCropLogs.length > 0
+          ? (firstCropLogs[0].log_date || "").slice(0, 7)
+          : ((data.logs && data.logs.length > 0) ? (data.logs[0].log_date || "").slice(0, 7) : "all");
+        state.viewedProfileFilter = {
+          cropId: firstCropId,
+          month: latestMonth || "all",
+        };
+        if (titleEl) titleEl.textContent = `${data.user.nickname}님의 프로필`;
+        renderUserProfileModalBody();
+      } catch (err) {
+        bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">프로필을 불러오는 중 오류가 발생했습니다.</p>`;
+      }
+    }
 
-        const avatarHtml = u.avatar_url
-          ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
-          : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
+    function updateUserProfileFilter(kind, value) {
+      if (!state.viewedProfileFilter) state.viewedProfileFilter = { cropId: "all", month: "all" };
+      if (kind === "crop") {
+        state.viewedProfileFilter.cropId = value;
+        const logs = state.viewedProfileData?.logs || [];
+        const cropLogs = value === "all" ? logs : logs.filter((l) => String(l.user_crop_id) === value);
+        const months = Array.from(new Set(cropLogs.map((l) => (l.log_date || "").slice(0, 7)).filter(Boolean)));
+        if (state.viewedProfileFilter.month !== "all" && !months.includes(state.viewedProfileFilter.month)) {
+          state.viewedProfileFilter.month = months.length > 0 ? months[0] : "all";
+        }
+      } else if (kind === "month") {
+        state.viewedProfileFilter.month = value;
+      }
+      renderUserProfileModalBody();
+    }
 
-        const cropsHtml = (data.crops || []).length > 0
-          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${data.crops.map((c) => `<span class="header-pill header-pill-green">${escapeHtml(c.crop_name)} · ${c.days_elapsed}일차</span>`).join("")}
-            </div>`
-          : `<p class="page-sub" style="margin:0;">아직 등록된 식물이 없어요.</p>`;
+    function formatMonthLabel(ym) {
+      const parts = String(ym || "").split("-");
+      if (parts.length !== 2) return ym;
+      return `${parts[0]}년 ${Number(parts[1])}월`;
+    }
 
-        let journalHtml = "";
-        if (data.journal_hidden) {
-          journalHtml = `
-            <div class="user-profile-privacy-box">
-              🔒 <strong>비공개 설정된 일지입니다</strong><br />
-              이 재배자가 성장 일지를 비공개로 설정해 열람할 수 없어요.
-            </div>
-          `;
-        } else if ((data.logs || []).length === 0) {
-          journalHtml = `<p class="page-sub" style="margin:0;">아직 등록된 성장 일지가 없어요.</p>`;
-        } else {
-          journalHtml = `
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              ${data.logs.map((log) => `
+    function renderUserProfileModalBody() {
+      const bodyEl = document.getElementById("user-profile-modal-body");
+      const data = state.viewedProfileData;
+      if (!bodyEl || !data || !data.user) return;
+
+      const u = data.user;
+      const crops = data.crops || [];
+      const allLogs = data.logs || [];
+      const filter = state.viewedProfileFilter || { cropId: "all", month: "all" };
+
+      const avatarHtml = u.avatar_url
+        ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
+        : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
+
+      let journalSectionHtml = "";
+      if (data.journal_hidden) {
+        journalSectionHtml = `
+          <div class="user-profile-privacy-box">
+            🔒 <strong>비공개 설정된 일지입니다</strong><br />
+            이 재배자가 성장 일지를 비공개로 설정해 열람할 수 없어요.
+          </div>
+        `;
+      } else {
+        const cropScopedLogs = filter.cropId === "all"
+          ? allLogs
+          : allLogs.filter((l) => String(l.user_crop_id) === filter.cropId);
+        const availableMonths = Array.from(
+          new Set(cropScopedLogs.map((l) => (l.log_date || "").slice(0, 7)).filter(Boolean))
+        ).sort((a, b) => b.localeCompare(a));
+
+        const filteredLogs = filter.month === "all"
+          ? cropScopedLogs
+          : cropScopedLogs.filter((l) => (l.log_date || "").startsWith(filter.month));
+
+        const cropOptionsHtml = [
+          `<option value="all" ${filter.cropId === "all" ? "selected" : ""}>전체 식물 (${crops.length})</option>`,
+          ...crops.map((c) => {
+            const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
+            return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
+          }),
+        ].join("");
+
+        const monthOptionsHtml = [
+          `<option value="all" ${filter.month === "all" ? "selected" : ""}>전체 월</option>`,
+          ...availableMonths.map((ym) => `<option value="${ym}" ${filter.month === ym ? "selected" : ""}>${escapeHtml(formatMonthLabel(ym))}</option>`),
+        ].join("");
+
+        const logsListHtml = filteredLogs.length === 0
+          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">선택한 조건에 맞는 성장 일지가 없어요.</p>`
+          : `<div style="display:flex;flex-direction:column;gap:8px;">
+              ${filteredLogs.map((log) => `
                 <div class="user-profile-log-item">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                     <strong style="font-size:13px;color:var(--text-main);">${escapeHtml(log.date_label)}</strong>
@@ -2808,40 +2873,49 @@
                   <div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(log.memo)}</div>
                 </div>
               `).join("")}
+            </div>`;
+
+        journalSectionHtml = `
+          <div style="display:flex;gap:8px;">
+            <div class="field-group" style="flex:1.2;min-width:0;">
+              <label class="field-label" for="profile-crop-filter">식물 선택</label>
+              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
+                ${cropOptionsHtml}
+              </select>
             </div>
-          `;
-        }
-
-        bodyEl.innerHTML = `
-          <div class="user-profile-header">
-            ${avatarHtml}
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
-              <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")}</div>
+            <div class="field-group" style="flex:1;min-width:0;">
+              <label class="field-label" for="profile-month-filter">월 필터</label>
+              <select id="profile-month-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('month', this.value)">
+                ${monthOptionsHtml}
+              </select>
             </div>
-            ${!u.is_me ? `
-              <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
-                <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
-                <span>대화하기</span>
-              </button>
-            ` : ""}
           </div>
-
-          <div class="user-profile-bio">${u.bio ? escapeHtml(u.bio) : '<span style="color:var(--text-muted);">등록된 자기소개가 없어요.</span>'}</div>
-
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <span class="field-label">키우는 식물</span>
-            ${cropsHtml}
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <span class="field-label">성장 일지</span>
-            ${journalHtml}
-          </div>
+          ${logsListHtml}
         `;
-      } catch (err) {
-        bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">프로필을 불러오는 중 오류가 발생했습니다.</p>`;
       }
+
+      bodyEl.innerHTML = `
+        <div class="user-profile-header">
+          ${avatarHtml}
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
+            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")} · 키우는 식물 ${crops.length}종</div>
+          </div>
+          ${!u.is_me ? `
+            <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
+              <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
+              <span>대화하기</span>
+            </button>
+          ` : ""}
+        </div>
+
+        ${u.bio ? `<div class="user-profile-bio">${escapeHtml(u.bio)}</div>` : ""}
+
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <span class="field-label">성장 일지</span>
+          ${journalSectionHtml}
+        </div>
+      `;
     }
 
     function closeUserProfileModal() {

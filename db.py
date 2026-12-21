@@ -2076,7 +2076,7 @@ def get_user_public_profile(target_user_id: int, viewer_user_id: int) -> dict[st
                 JOIN crops c ON uc.crop_id = c.id
                 WHERE uc.user_id = ?
                 ORDER BY gl.log_date DESC, gl.id DESC
-                LIMIT 50
+                LIMIT 200
                 """,
                 (target_user_id,),
             ).fetchall()
