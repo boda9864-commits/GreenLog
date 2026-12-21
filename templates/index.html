@@ -271,6 +271,8 @@
       homeTipTab: "watering",
       journalFilter: "all",
       activeChatPeer: null,
+      chatPollTimer: null,
+      lastChatSignature: "",
       openCommentPosts: new Set(),
       likingPosts: new Set(),
     };
@@ -1089,6 +1091,7 @@
         `;
       }
       const cropName = my_crop.crop_name;
+      const meId = state.bootstrap.me?.id;
 
       const growersHtml = growers.length > 0
         ? growers.map((g, idx) => `
@@ -1112,9 +1115,10 @@
       const postsHtml = posts.map((post) => {
         const isCommentsOpen = state.openCommentPosts.has(post.id);
         const commentsHtml = (post.comments || []).map((c) => `
-          <div class="comment-item">
+          <div class="comment-item" style="display:flex;align-items:center;gap:6px;">
             <span class="comment-author">${escapeHtml(c.author_nickname)}</span>
-            <span>${escapeHtml(c.content)}</span>
+            <span style="flex:1;min-width:0;word-break:break-word;">${escapeHtml(c.content)}</span>
+            ${c.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deleteComment(${c.id})">삭제</button>` : ""}
           </div>
         `).join("");
 
@@ -2068,24 +2072,47 @@
     }
 
     async function openChatModal(peerId, nickname) {
+      if (state.chatPollTimer) {
+        clearInterval(state.chatPollTimer);
+        state.chatPollTimer = null;
+      }
       state.activeChatPeer = { id: peerId, nickname };
+      state.lastChatSignature = "";
       document.getElementById("chat-modal-title").textContent = nickname;
       document.getElementById("chat-modal").classList.remove("hidden");
-      await loadChatMessages(peerId);
+      await loadChatMessages(peerId, true);
+      state.chatPollTimer = setInterval(() => {
+        if (state.activeChatPeer && state.activeChatPeer.id === peerId) {
+          loadChatMessages(peerId, false);
+        }
+      }, 2500);
     }
 
     function closeChatModal() {
+      if (state.chatPollTimer) {
+        clearInterval(state.chatPollTimer);
+        state.chatPollTimer = null;
+      }
       document.getElementById("chat-modal").classList.add("hidden");
       state.activeChatPeer = null;
+      state.lastChatSignature = "";
     }
 
-    async function loadChatMessages(peerId) {
+    async function loadChatMessages(peerId, forceScroll = false) {
       const cropId = state.bootstrap.my_crop?.crop_id || 1;
       const res = await fetch(`/api/messages/${peerId}?crop_id=${cropId}`);
+      if (!res.ok) return;
       const data = await res.json();
+      const messages = data.messages || [];
+      const signature = messages.length > 0
+        ? `${messages.length}:${messages[messages.length - 1].id}`
+        : "0";
+      if (!forceScroll && signature === state.lastChatSignature) return;
+      state.lastChatSignature = signature;
+
       const box = document.getElementById("chat-messages-box");
       const meId = state.bootstrap.me.id;
-      box.innerHTML = data.messages.map((m) => `
+      box.innerHTML = messages.map((m) => `
         <div class="chat-row ${m.sender_id === meId ? "mine" : ""}">
           <div class="chat-bubble">${escapeHtml(m.content)}</div>
         </div>
@@ -2108,7 +2135,7 @@
       });
       if (res.ok) {
         input.value = "";
-        await loadChatMessages(state.activeChatPeer.id);
+        await loadChatMessages(state.activeChatPeer.id, true);
       }
     }
 
@@ -2194,6 +2221,22 @@
         state.openCommentPosts.add(postId);
         render();
       }
+    }
+
+    async function deleteComment(commentId) {
+      if (!window.confirm("댓글을 삭제할까요?")) return;
+      const activeId = state.bootstrap.my_crop?.id;
+      const res = await fetch(`/api/comments/${commentId}${activeId ? `?crop_id=${activeId}` : ""}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "댓글 삭제에 실패했습니다.");
+        return;
+      }
+      state.bootstrap = data.bootstrap;
+      render();
+      showToast("댓글이 삭제되었습니다.");
     }
 
     updateStatusClock();

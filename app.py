@@ -22,6 +22,7 @@ from db import (
     create_user,
     create_verification_code,
     delete_growth_log,
+    delete_post_comment,
     delete_session,
     delete_user_crop,
     ensure_auth_schema,
@@ -604,4 +605,17 @@ def api_add_comment(request: Request, post_id: int, payload: CommentPayload) -> 
             "comment": comment,
             "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id),
         }
+    )
+
+
+@app.delete("/api/comments/{comment_id}")
+def api_delete_comment(
+    request: Request, comment_id: int, crop_id: int | None = None
+) -> JSONResponse:
+    user = _require_current_user(request)
+    deleted = delete_post_comment(user_id=user["id"], comment_id=comment_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="삭제할 댓글을 찾을 수 없습니다.")
+    return JSONResponse(
+        {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
     )

@@ -1139,7 +1139,7 @@ def list_community_posts(
         post = dict(row)
         comment_rows = conn.execute(
             """
-            SELECT cc.id, cc.content, cc.created_at, u.nickname AS author_nickname
+            SELECT cc.id, cc.user_id, cc.content, cc.created_at, u.nickname AS author_nickname
             FROM community_comments cc
             JOIN users u ON cc.user_id = u.id
             WHERE cc.post_id = ?
@@ -1431,7 +1431,7 @@ def insert_post_comment(post_id: int, user_id: int, content: str) -> dict[str, A
         conn.commit()
         row = conn.execute(
             """
-            SELECT cc.id, cc.content, cc.created_at, u.nickname AS author_nickname
+            SELECT cc.id, cc.user_id, cc.content, cc.created_at, u.nickname AS author_nickname
             FROM community_comments cc
             JOIN users u ON cc.user_id = u.id
             WHERE cc.id = ?
@@ -1439,3 +1439,14 @@ def insert_post_comment(post_id: int, user_id: int, content: str) -> dict[str, A
             (comment_id,),
         ).fetchone()
     return dict(row)
+
+
+def delete_post_comment(user_id: int, comment_id: int) -> bool:
+    """본인이 작성한 커뮤니티 댓글을 삭제합니다."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            "DELETE FROM community_comments WHERE id = ? AND user_id = ?",
+            (comment_id, user_id),
+        )
+        conn.commit()
+    return cur.rowcount > 0
