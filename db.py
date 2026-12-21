@@ -566,6 +566,16 @@ def ensure_auth_schema() -> None:
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watered INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watering_amount TEXT NOT NULL DEFAULT ''")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS care_tags TEXT NOT NULL DEFAULT '[]'")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS uploaded_files (
+                    filename TEXT PRIMARY KEY,
+                    content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+                    data BYTEA NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+                )
+                """
+            )
             for crop_name, desc, guide in DEFAULT_CROPS:
                 conn.execute(
                     "INSERT OR IGNORE INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
@@ -1485,10 +1495,44 @@ def delete_growth_log(user_id: int, log_id: int) -> bool:
                 (image_path,),
             ).fetchone()[0]
             if used_in_logs == 0 and used_in_crops == 0 and used_in_posts == 0:
-                target = DATA_DIR / "uploads" / Path(image_path).name
+                fname = Path(image_path).name
+                target = DATA_DIR / "uploads" / fname
                 if target.is_file():
                     target.unlink(missing_ok=True)
+                if is_postgres_enabled():
+                    conn.execute("DELETE FROM uploaded_files WHERE filename = ?", (fname,))
+                    conn.commit()
     return True
+
+
+def save_uploaded_file_blob(filename: str, content_type: str, data: bytes) -> None:
+    """외부 PostgreSQL 사용 시 업로드 이미지를 DB에도 영구 저장합니다."""
+    if not is_postgres_enabled():
+        return
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO uploaded_files (filename, content_type, data)
+            VALUES (?, ?, ?)
+            ON CONFLICT (filename) DO UPDATE SET content_type = EXCLUDED.content_type, data = EXCLUDED.data
+            """,
+            (filename, content_type or "image/jpeg", data),
+        )
+        conn.commit()
+
+
+def get_uploaded_file_blob(filename: str) -> tuple[bytes, str] | None:
+    """외부 PostgreSQL의 uploaded_files 테이블에서 이미지를 조회합니다."""
+    if not is_postgres_enabled():
+        return None
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT data, content_type FROM uploaded_files WHERE filename = ?",
+            (filename,),
+        ).fetchone()
+        if row is None:
+            return None
+        return bytes(row["data"]), str(row["content_type"] or "image/jpeg")
 
 
 def get_messages_between(me_id: int, peer_id: int, crop_id: int) -> list[dict[str, Any]]:

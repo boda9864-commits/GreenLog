@@ -6,7 +6,7 @@ from typing import Any, Literal
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -30,12 +30,14 @@ from db import (
     format_short_month_day,
     get_app_bootstrap,
     get_messages_between,
+    get_uploaded_file_blob,
     get_user_by_session,
     insert_community_post,
     insert_message,
     insert_post_comment,
     is_postgres_enabled,
     save_growth_log_with_inspection,
+    save_uploaded_file_blob,
     toggle_post_like,
     update_growth_log,
     update_user_crop,
@@ -58,7 +60,6 @@ app = FastAPI(title="그린로그 (GreenLog)")
 
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
@@ -168,7 +169,34 @@ async def _save_uploaded_image(photo: UploadFile | None) -> str | None:
     target_path = UPLOADS_DIR / filename
     content = await photo.read()
     target_path.write_bytes(content)
+    if is_postgres_enabled():
+        content_type = photo.content_type or (
+            "image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg")
+        )
+        save_uploaded_file_blob(filename, content_type, content)
     return f"uploads/{filename}"
+
+
+@app.get("/uploads/{filename}")
+def serve_uploaded_file(filename: str) -> Response:
+    """로컬 디스크 또는 PostgreSQL(uploaded_files)에서 업로드된 사진을 제공합니다."""
+    safe_name = Path(filename).name
+    if safe_name != filename or not safe_name:
+        raise HTTPException(status_code=404, detail="파일을 찾을 수 없습니다.")
+    disk_path = UPLOADS_DIR / safe_name
+    if disk_path.is_file():
+        return FileResponse(disk_path, headers={"Cache-Control": "public, max-age=86400"})
+    blob = get_uploaded_file_blob(safe_name)
+    if blob is not None:
+        data, content_type = blob
+        disk_path.parent.mkdir(parents=True, exist_ok=True)
+        disk_path.write_bytes(data)
+        return Response(
+            content=data,
+            media_type=content_type,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    raise HTTPException(status_code=404, detail="사진 파일을 찾을 수 없습니다.")
 
 
 @app.get("/", response_class=HTMLResponse)

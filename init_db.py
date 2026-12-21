@@ -135,6 +135,14 @@ POSTGRES_SCHEMA_STATEMENTS = [
         PRIMARY KEY (post_id, user_id)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+        filename TEXT PRIMARY KEY,
+        content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+        data BYTEA NOT NULL,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
 ]
 
 
