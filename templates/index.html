@@ -1252,7 +1252,7 @@
             const careBadgesHtml = (log.care_tags || []).map((tag) => `
               <span class="care-tag-badge">${escapeHtml(getCareTagLabel(tag))}</span>
             `).join("");
-            let badgeHtml = `<span class="status-badge none">점검하지 않음</span>`;
+            let badgeHtml = "";
             if (log.inspection) {
               badgeHtml = `
                 <button type="button" class="status-badge ${escapeHtml(log.inspection.status)}" onclick="openLogInspection(${log.id})">
