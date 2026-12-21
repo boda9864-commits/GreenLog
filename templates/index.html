@@ -12,15 +12,6 @@
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
     <!-- 상단 상태 표시줄 -->
-    <div class="status-bar" aria-hidden="true">
-      <span id="status-time" class="status-time"></span>
-      <div class="status-icons">
-        <img src="/static/assets/icon-signal.svg" alt="" width="15" height="15" />
-        <img src="/static/assets/icon-wifi.svg" alt="" width="15" height="15" />
-        <img src="/static/assets/icon-battery.svg" alt="" width="15" height="15" />
-      </div>
-    </div>
-
     <!-- 화면별 상단 바 -->
     <header id="top-bar" class="top-bar"></header>
 
@@ -2987,8 +2978,6 @@
       if (modal) modal.classList.add("hidden");
     }
 
-    updateStatusClock();
-    setInterval(updateStatusClock, 15000);
     render();
   </script>
 </body>
