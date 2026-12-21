@@ -1257,16 +1257,7 @@
             </div>
             <div class="field-group">
               <label class="field-label" for="signup-email">이메일</label>
-              <div class="input-with-btn">
-                <input id="signup-email" class="field-input" type="email" value="${escapeHtml(f.signupEmail)}" oninput="state.authForm.signupEmail = this.value" placeholder="name@example.com" required />
-                <button id="signup-send-code-btn" type="button" class="code-send-btn" onclick="sendAuthCode('signup')">
-                  ${f.signupCodeSent ? "재전송" : "인증번호 받기"}
-                </button>
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="signup-code">이메일 인증번호 (6자리)</label>
-              <input id="signup-code" class="field-input" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(f.signupCode)}" oninput="state.authForm.signupCode = this.value" placeholder="인증번호 6자리를 입력하세요" required />
+              <input id="signup-email" class="field-input" type="email" value="${escapeHtml(f.signupEmail)}" oninput="state.authForm.signupEmail = this.value" placeholder="name@example.com" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="signup-password">비밀번호 (4자 이상)</label>
@@ -1280,22 +1271,13 @@
               <label class="field-label" for="signup-region">지역 (선택)</label>
               <input id="signup-region" class="field-input" type="text" value="${escapeHtml(f.signupRegion)}" oninput="state.authForm.signupRegion = this.value" placeholder="예: 익산시" />
             </div>
-            <button id="signup-submit-btn" type="submit" class="primary-btn">이메일 인증 후 가입하기</button>
+            <button id="signup-submit-btn" type="submit" class="primary-btn">가입하고 바로 시작하기</button>
           </form>
         ` : `
           <form class="auth-card" onsubmit="submitResetPassword(event)">
             <div class="field-group">
               <label class="field-label" for="reset-email">가입한 이메일</label>
-              <div class="input-with-btn">
-                <input id="reset-email" class="field-input" type="email" value="${escapeHtml(f.resetEmail)}" oninput="state.authForm.resetEmail = this.value" placeholder="name@example.com" required />
-                <button id="reset-send-code-btn" type="button" class="code-send-btn" onclick="sendAuthCode('reset_password')">
-                  ${f.resetCodeSent ? "재전송" : "인증번호 받기"}
-                </button>
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="reset-code">인증번호 (6자리)</label>
-              <input id="reset-code" class="field-input" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(f.resetCode)}" oninput="state.authForm.resetCode = this.value" placeholder="인증번호 6자리를 입력하세요" required />
+              <input id="reset-email" class="field-input" type="email" value="${escapeHtml(f.resetEmail)}" oninput="state.authForm.resetEmail = this.value" placeholder="name@example.com" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="reset-new-password">새 비밀번호 (4자 이상)</label>
@@ -1492,7 +1474,6 @@
             nickname: f.signupNickname.trim(),
             email: f.signupEmail.trim(),
             password: f.signupPassword,
-            verification_code: f.signupCode.trim(),
             crop_location: f.signupLocation.trim(),
             region: f.signupRegion.trim(),
           }),
@@ -1504,7 +1485,7 @@
         state.inspectionView = null;
         state.authNotice = "";
         render();
-        showToast("이메일 인증 및 회원가입이 완료되었습니다!");
+        showToast("회원가입이 완료되었습니다!");
       } catch (err) {
         state.authError = err.message;
         render();
@@ -1533,7 +1514,6 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: f.resetEmail.trim(),
-            verification_code: f.resetCode.trim(),
             new_password: f.resetNewPassword,
           }),
         });

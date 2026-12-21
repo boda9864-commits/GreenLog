@@ -101,14 +101,14 @@ class SignupPayload(BaseModel):
     nickname: str
     email: str
     password: str
-    verification_code: str
+    verification_code: str = ""
     region: str = ""
     crop_location: str = "베란다"
 
 
 class ResetPasswordPayload(BaseModel):
     email: str
-    verification_code: str
+    verification_code: str = ""
     new_password: str
 
 
@@ -229,11 +229,6 @@ def api_signup(payload: SignupPayload) -> JSONResponse:
         raise HTTPException(status_code=400, detail="비밀번호는 4자 이상으로 입력해 주세요.")
     if user_exists_by_email(email):
         raise HTTPException(status_code=409, detail="이미 가입된 이메일입니다.")
-    if not consume_verification_code(email=email, purpose="signup", code=payload.verification_code):
-        raise HTTPException(
-            status_code=400,
-            detail="이메일 인증번호가 올바르지 않거나 만료되었습니다.",
-        )
 
     try:
         user_id = create_user(
@@ -261,13 +256,6 @@ def api_reset_password(payload: ResetPasswordPayload) -> JSONResponse:
         raise HTTPException(status_code=400, detail="새 비밀번호는 4자 이상으로 입력해 주세요.")
     if not user_exists_by_email(email):
         raise HTTPException(status_code=404, detail="가입되지 않은 이메일입니다.")
-    if not consume_verification_code(
-        email=email, purpose="reset_password", code=payload.verification_code
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="인증번호가 올바르지 않거나 만료되었습니다.",
-        )
 
     update_user_password(email=email, new_password=payload.new_password)
     return JSONResponse({"ok": True})
