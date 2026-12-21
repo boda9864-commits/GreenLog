@@ -2153,8 +2153,8 @@
       document.getElementById("post-modal-title").textContent = "성장 일지 경험 공유";
       const subEl = document.getElementById("post-modal-sub");
       if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 모임에 올립니다.`;
-      document.getElementById("post-title-input").value = target.title || `${cropName} ${target.day_number}일차 기록`;
-      document.getElementById("post-content-input").value = target.memo || "";
+      document.getElementById("post-title-input").value = "";
+      document.getElementById("post-content-input").value = "";
       renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
     }
