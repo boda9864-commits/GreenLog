@@ -2312,6 +2312,54 @@ button {
   border: 1px solid var(--border-soft);
 }
 
+.board-tabs-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  scrollbar-width: none;
+}
+
+.board-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.board-tab-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: #ffffff;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.board-tab-pill.active {
+  background: var(--green-primary);
+  border-color: var(--green-primary);
+  color: #ffffff;
+}
+
+.board-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-primary);
+}
+
+.board-tab-pill.active .board-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
 @media (max-width: 430px) {
   body {
     padding: 0;

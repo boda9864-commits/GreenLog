@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS community_posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     crop_id INTEGER NOT NULL,
+    board_key TEXT NOT NULL DEFAULT 'custom',    -- 게시판 구분 (foliage, custom, succulent, herb_garden, market)
     growth_log_id INTEGER,                       -- 선택: 내 성장 일지를 공유할 때 연결
     title TEXT NOT NULL,
     content TEXT NOT NULL,

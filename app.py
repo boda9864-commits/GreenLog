@@ -147,15 +147,17 @@ class MessagePayload(BaseModel):
 class PostPayload(BaseModel):
     title: str
     content: str
-    crop_id: int = 1
+    crop_id: int | None = None
     user_crop_id: int | None = None
     growth_log_id: int | None = None
     image_path: str = ""
+    board_key: str = "foliage"
 
 
 class CommentPayload(BaseModel):
     content: str
     user_crop_id: int | None = None
+    board_key: str | None = None
 
 
 async def _save_uploaded_image(photo: UploadFile | None) -> str | None:
@@ -213,9 +215,13 @@ def index(request: Request, crop_id: int | None = None) -> HTMLResponse:
 
 
 @app.get("/api/bootstrap")
-def api_bootstrap(request: Request, crop_id: int | None = None) -> JSONResponse:
+def api_bootstrap(
+    request: Request, crop_id: int | None = None, board: str | None = None
+) -> JSONResponse:
     user = _get_current_user(request)
-    return JSONResponse(get_app_bootstrap(user["id"] if user else None, active_crop_id=crop_id))
+    return JSONResponse(
+        get_app_bootstrap(user["id"] if user else None, active_crop_id=crop_id, board_key=board)
+    )
 
 
 def _is_valid_email(email: str) -> bool:
@@ -594,11 +600,14 @@ def api_create_post(request: Request, payload: PostPayload) -> JSONResponse:
         content=payload.content,
         growth_log_id=payload.growth_log_id,
         image_path=payload.image_path,
+        board_key=payload.board_key,
     )
     return JSONResponse(
         {
             "post_id": post_id,
-            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id),
+            "bootstrap": get_app_bootstrap(
+                user["id"], active_crop_id=payload.user_crop_id, board_key=payload.board_key
+            ),
         }
     )
 
@@ -627,34 +636,42 @@ def api_add_comment(request: Request, post_id: int, payload: CommentPayload) -> 
     return JSONResponse(
         {
             "comment": comment,
-            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id),
+            "bootstrap": get_app_bootstrap(
+                user["id"], active_crop_id=payload.user_crop_id, board_key=payload.board_key
+            ),
         }
     )
 
 
 @app.delete("/api/comments/{comment_id}")
 def api_delete_comment(
-    request: Request, comment_id: int, crop_id: int | None = None
+    request: Request, comment_id: int, crop_id: int | None = None, board: str | None = None
 ) -> JSONResponse:
     user = _require_current_user(request)
     deleted = delete_post_comment(user_id=user["id"], comment_id=comment_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="삭제할 댓글을 찾을 수 없습니다.")
     return JSONResponse(
-        {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
+        {
+            "ok": True,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id, board_key=board),
+        }
     )
 
 
 @app.delete("/api/posts/{post_id}")
 def api_delete_post(
-    request: Request, post_id: int, crop_id: int | None = None
+    request: Request, post_id: int, crop_id: int | None = None, board: str | None = None
 ) -> JSONResponse:
     user = _require_current_user(request)
     deleted = delete_community_post(user_id=user["id"], post_id=post_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="삭제할 게시글을 찾을 수 없습니다.")
     return JSONResponse(
-        {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
+        {
+            "ok": True,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id, board_key=board),
+        }
     )
 
 

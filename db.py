@@ -568,6 +568,7 @@ def ensure_auth_schema() -> None:
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watered INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watering_amount TEXT NOT NULL DEFAULT ''")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS care_tags TEXT NOT NULL DEFAULT '[]'")
+            conn.execute("ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS board_key TEXT NOT NULL DEFAULT 'custom'")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS uploaded_files (
@@ -605,6 +606,15 @@ def ensure_auth_schema() -> None:
         if "is_public" not in cols:
             conn.execute(
                 "ALTER TABLE users ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1"
+            )
+
+        post_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(community_posts)").fetchall()
+        }
+        if "board_key" not in post_cols:
+            conn.execute(
+                "ALTER TABLE community_posts ADD COLUMN board_key TEXT NOT NULL DEFAULT 'custom'"
             )
 
         conn.execute(
@@ -944,12 +954,66 @@ def _normalize_asset_url(path: str) -> str:
     return f"/{path}"
 
 
+COMMUNITY_BOARDS: list[dict[str, str]] = [
+    {
+        "key": "foliage",
+        "label": "관엽·열대식물",
+        "badge": "메인",
+        "eyebrow": "메인 커뮤니티",
+        "title": "관엽·열대식물 모임",
+        "description": "몬스테라, 필로덴드론, 고무나무 등 실내 관엽식물 이야기를 나눠보세요.",
+    },
+    {
+        "key": "custom",
+        "label": "맞춤 게시판",
+        "badge": "자동매칭",
+        "eyebrow": "내 식물 자동매칭",
+        "title": "함께 키우는 맞춤 모임",
+        "description": "내가 키우는 식물과 같은 작물을 기르는 재배자들과 경험을 나눠요.",
+    },
+    {
+        "key": "succulent",
+        "label": "다육·선인장",
+        "badge": "",
+        "eyebrow": "건조·햇빛 관리",
+        "title": "다육·선인장 모임",
+        "description": "물주기 간격, 잎꽂이, 통풍 관리 노하우를 공유해요.",
+    },
+    {
+        "key": "herb_garden",
+        "label": "허브·베란다 텃밭",
+        "badge": "",
+        "eyebrow": "수확의 즐거움",
+        "title": "허브·베란다 텃밭 모임",
+        "description": "바질, 로즈마리, 상추, 방울토마토 등 텃밭 재배 이야기를 나눠요.",
+    },
+    {
+        "key": "market",
+        "label": "장터 게시판",
+        "badge": "",
+        "eyebrow": "식물·용품 나눔",
+        "title": "그린로그 장터 게시판",
+        "description": "모종, 삽수, 화분, 원예용품 나눔과 거래 이야기를 올려보세요.",
+    },
+]
+COMMUNITY_BOARD_KEYS = {b["key"] for b in COMMUNITY_BOARDS}
+DEFAULT_COMMUNITY_BOARD = "foliage"
+
+
+def normalize_board_key(board_key: str | None) -> str:
+    clean = (board_key or "").strip().lower()
+    return clean if clean in COMMUNITY_BOARD_KEYS else DEFAULT_COMMUNITY_BOARD
+
+
 def get_app_bootstrap(
-    user_id: int | None = None, active_crop_id: int | None = None
+    user_id: int | None = None,
+    active_crop_id: int | None = None,
+    board_key: str | None = None,
 ) -> dict[str, Any]:
     """로그인 여부에 따라 초기 화면 데이터를 반환합니다."""
     today_iso = date.today().isoformat()
     today_label = format_today_label()
+    active_board = normalize_board_key(board_key)
     if user_id is None:
         return {
             "authenticated": False,
@@ -963,6 +1027,8 @@ def get_app_bootstrap(
             "latest_inspected_log": None,
             "growers": [],
             "posts": [],
+            "community_boards": COMMUNITY_BOARDS,
+            "active_board": active_board,
         }
 
     with get_conn() as conn:
@@ -1023,12 +1089,19 @@ def get_app_bootstrap(
                 None,
             )
             growers = list_recommended_growers(conn, me["id"], my_crop["crop_id"])
-            posts = list_community_posts(conn, my_crop["crop_id"], me["id"])
         else:
             logs = []
             latest_inspected = None
             growers = []
-            posts = []
+
+        if active_board == "custom":
+            posts = (
+                list_community_posts(conn, my_crop["crop_id"], me["id"], board_key="custom")
+                if my_crop is not None
+                else []
+            )
+        else:
+            posts = list_community_posts(conn, None, me["id"], board_key=active_board)
 
     return {
         "authenticated": True,
@@ -1042,6 +1115,8 @@ def get_app_bootstrap(
         "latest_inspected_log": latest_inspected,
         "growers": growers,
         "posts": posts,
+        "community_boards": COMMUNITY_BOARDS,
+        "active_board": active_board,
     }
 
 
@@ -1301,21 +1376,39 @@ def list_recommended_growers(
 
 
 def list_community_posts(
-    conn: sqlite3.Connection, crop_id: int, viewer_user_id: int | None = None
+    conn: sqlite3.Connection,
+    crop_id: int | None,
+    viewer_user_id: int | None = None,
+    board_key: str = "custom",
 ) -> list[dict[str, Any]]:
     """커뮤니티 경험 공유 게시글과 댓글을 조회합니다."""
-    post_rows = conn.execute(
-        """
-        SELECT cp.id, cp.user_id, cp.crop_id, cp.growth_log_id, cp.title,
-               cp.content, cp.image_path, cp.likes_count, cp.created_at,
-               u.nickname AS author_nickname
-        FROM community_posts cp
-        JOIN users u ON cp.user_id = u.id
-        WHERE cp.crop_id = ?
-        ORDER BY cp.created_at DESC, cp.id DESC
-        """,
-        (crop_id,),
-    ).fetchall()
+    clean_board = normalize_board_key(board_key)
+    if clean_board == "custom" and crop_id is not None:
+        post_rows = conn.execute(
+            """
+            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.growth_log_id, cp.title,
+                   cp.content, cp.image_path, cp.likes_count, cp.created_at,
+                   u.nickname AS author_nickname
+            FROM community_posts cp
+            JOIN users u ON cp.user_id = u.id
+            WHERE cp.board_key = ? AND cp.crop_id = ?
+            ORDER BY cp.created_at DESC, cp.id DESC
+            """,
+            ("custom", crop_id),
+        ).fetchall()
+    else:
+        post_rows = conn.execute(
+            """
+            SELECT cp.id, cp.user_id, cp.crop_id, cp.board_key, cp.growth_log_id, cp.title,
+                   cp.content, cp.image_path, cp.likes_count, cp.created_at,
+                   u.nickname AS author_nickname
+            FROM community_posts cp
+            JOIN users u ON cp.user_id = u.id
+            WHERE cp.board_key = ?
+            ORDER BY cp.created_at DESC, cp.id DESC
+            """,
+            (clean_board,),
+        ).fetchall()
 
     liked_post_ids: set[int] = set()
     if viewer_user_id is not None:
@@ -1587,16 +1680,23 @@ def insert_message(sender_id: int, receiver_id: int, crop_id: int, content: str)
 
 def insert_community_post(
     user_id: int,
-    crop_id: int,
+    crop_id: int | None,
     title: str,
     content: str,
     growth_log_id: int | None = None,
     image_path: str = "",
+    board_key: str = "foliage",
 ) -> int:
-    """새 커뮤니티 경험 공유 글을 DB에 저장합니다 (성장 일지·사진 연동 지원)."""
+    """새 커뮤니티 경험 공유 글을 DB에 저장합니다 (게시판·성장 일지·사진 연동 지원)."""
+    clean_board = normalize_board_key(board_key)
     clean_image = (image_path or "").strip()
     verified_log_id: int | None = None
     with get_conn() as conn:
+        resolved_crop_id = crop_id
+        if resolved_crop_id is None:
+            first_crop = conn.execute("SELECT id FROM crops ORDER BY id ASC LIMIT 1").fetchone()
+            resolved_crop_id = int(first_crop["id"]) if first_crop else 1
+
         if growth_log_id is not None:
             row = conn.execute(
                 """
@@ -1615,10 +1715,10 @@ def insert_community_post(
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO community_posts (user_id, crop_id, growth_log_id, title, content, image_path)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO community_posts (user_id, crop_id, board_key, growth_log_id, title, content, image_path)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_id, crop_id, verified_log_id, title.strip(), content.strip(), clean_image),
+            (user_id, resolved_crop_id, clean_board, verified_log_id, title.strip(), content.strip(), clean_image),
         )
         post_id = int(cur.lastrowid)
         conn.commit()

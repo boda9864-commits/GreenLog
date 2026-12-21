@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-3" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-4" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -110,6 +110,16 @@
         </div>
         <p id="post-modal-sub" class="modal-sub">키우며 발견한 변화나 질문을 나눠보세요.</p>
         <form id="post-form" onsubmit="submitNewPost(event)" style="display: flex; flex-direction: column; gap: 10px;">
+          <div class="field-group">
+            <label class="field-label" for="post-board-select">게시판 선택</label>
+            <select id="post-board-select" class="modal-field-input">
+              <option value="foliage">관엽·열대식물 (메인)</option>
+              <option value="custom">맞춤 게시판 (내 식물 자동매칭)</option>
+              <option value="succulent">다육·선인장</option>
+              <option value="herb_garden">허브·베란다 텃밭</option>
+              <option value="market">장터 게시판</option>
+            </select>
+          </div>
           <div id="post-photo-preview-wrap" class="post-modal-photo-wrap hidden">
             <img id="post-photo-preview-img" class="post-modal-photo-img" src="" alt="공유할 일지 사진" />
             <button type="button" class="post-modal-photo-remove" onclick="clearPostDraftPhoto()">사진 빼기</button>
@@ -259,6 +269,7 @@
     const state = {
       bootstrap: {{ bootstrap | tojson }},
       screen: "home",
+      communityBoard: ({{ bootstrap | tojson }}).active_board || "foliage",
       authMode: "login",
       authError: "",
       authNotice: "",
@@ -519,10 +530,12 @@
           ${cropLabel ? `<span class="header-pill header-pill-green">${escapeHtml(cropLabel)}</span>` : ""}
         `;
       } else if (state.screen === "community") {
-        const cropName = state.bootstrap.my_crop?.crop_name;
+        const boards = state.bootstrap.community_boards || [];
+        const activeBoard = boards.find((b) => b.key === state.communityBoard) || boards[0];
+        const boardLabel = activeBoard ? activeBoard.label : "커뮤니티";
         topBar.innerHTML = `
           <span class="brand-title">커뮤니티</span>
-          ${cropName ? `<span class="header-pill header-pill-green">${escapeHtml(cropName)} 모임</span>` : ""}
+          <span class="header-pill header-pill-green">${escapeHtml(boardLabel)}</span>
         `;
       } else if (state.screen === "profile") {
         topBar.innerHTML = `
@@ -1107,22 +1120,55 @@
     }
 
     function renderCommunityScreen() {
-      const { growers, posts, my_crop } = state.bootstrap;
-      if (!my_crop) {
+      const { growers, posts, my_crop, community_boards } = state.bootstrap;
+      const boards = community_boards && community_boards.length ? community_boards : [
+        { key: "foliage", label: "관엽·열대식물", badge: "메인", eyebrow: "메인 커뮤니티", title: "관엽·열대식물 모임", description: "몬스테라, 필로덴드론, 고무나무 등 실내 관엽식물 이야기를 나눠보세요." },
+        { key: "custom", label: "맞춤 게시판", badge: "자동매칭", eyebrow: "내 식물 자동매칭", title: "함께 키우는 맞춤 모임", description: "내가 키우는 식물과 같은 작물을 기르는 재배자들과 경험을 나눠요." },
+        { key: "succulent", label: "다육·선인장", badge: "", eyebrow: "건조·햇빛 관리", title: "다육·선인장 모임", description: "물주기 간격, 잎꽂이, 통풍 관리 노하우를 공유해요." },
+        { key: "herb_garden", label: "허브·베란다 텃밭", badge: "", eyebrow: "수확의 즐거움", title: "허브·베란다 텃밭 모임", description: "바질, 로즈마리, 상추, 방울토마토 등 텃밭 재배 이야기를 나눠요." },
+        { key: "market", label: "장터 게시판", badge: "", eyebrow: "식물·용품 나눔", title: "그린로그 장터 게시판", description: "모종, 삽수, 화분, 원예용품 나눔과 거래 이야기를 올려보세요." },
+      ];
+      const activeKey = state.communityBoard || "foliage";
+      const activeBoard = boards.find((b) => b.key === activeKey) || boards[0];
+      const isCustomBoard = activeBoard.key === "custom";
+      const cropName = my_crop?.crop_name || "";
+      const meId = state.bootstrap.me?.id;
+
+      const boardTabsHtml = `
+        <div class="board-tabs-scroll" role="tablist" aria-label="커뮤니티 게시판">
+          ${boards.map((b) => `
+            <button
+              type="button"
+              role="tab"
+              aria-selected="${b.key === activeBoard.key ? "true" : "false"}"
+              class="board-tab-pill ${b.key === activeBoard.key ? "active" : ""}"
+              onclick="switchCommunityBoard('${b.key}')"
+            >
+              <span>${escapeHtml(b.label)}</span>
+              ${b.badge ? `<span class="board-badge">${escapeHtml(b.badge)}</span>` : ""}
+            </button>
+          `).join("")}
+        </div>
+      `;
+
+      const headingTitle = isCustomBoard && cropName
+        ? `함께 키우는 ${escapeHtml(cropName)}`
+        : escapeHtml(activeBoard.title);
+
+      if (isCustomBoard && !my_crop) {
         return `
+          ${boardTabsHtml}
           <div class="page-intro">
-            <span class="eyebrow">커뮤니티</span>
-            <h1 class="page-heading">함께 키우는 이야기</h1>
-            <p class="page-sub">식물을 등록하면 같은 식물을 키우는 재배자들을 만날 수 있어요.</p>
+            <span class="eyebrow">${escapeHtml(activeBoard.eyebrow)}</span>
+            <h1 class="page-heading">${headingTitle}</h1>
+            <p class="page-sub">${escapeHtml(activeBoard.description)}</p>
           </div>
           ${renderNoCropPrompt(
             "먼저 식물을 추가해 주세요",
-            "등록한 식물에 맞춰 같은 작물 재배자 모임이 연결됩니다."
+            "등록한 식물에 맞춰 같은 작물 재배자 모임과 맞춤 게시판이 연결됩니다."
           )}
         `;
       }
-      const cropName = my_crop.crop_name;
-      const meId = state.bootstrap.me?.id;
 
       const growersHtml = growers.length > 0
         ? growers.map((g, idx) => `
@@ -1193,31 +1239,34 @@
       }).join("");
 
       return `
+        ${boardTabsHtml}
         <div class="page-intro">
-          <span class="eyebrow">같은 작물, 다른 노하우</span>
-          <h1 class="page-heading">함께 키우는 ${escapeHtml(cropName)}</h1>
-          <p class="page-sub">비슷한 시기에 심은 재배자와 경험을 나눠요.</p>
+          <span class="eyebrow">${escapeHtml(activeBoard.eyebrow)}</span>
+          <h1 class="page-heading">${headingTitle}</h1>
+          <p class="page-sub">${escapeHtml(activeBoard.description)}</p>
         </div>
+
+        ${isCustomBoard ? `
+          <div class="section-block">
+            <div class="section-header">
+              <span class="section-title">추천 재배자</span>
+              <span class="section-link">${escapeHtml(cropName)} 재배 중</span>
+            </div>
+            <div class="growers-card">
+              ${growersHtml}
+            </div>
+          </div>
+        ` : ""}
 
         <div class="section-block">
           <div class="section-header">
-            <span class="section-title">추천 재배자</span>
-            <span class="section-link">${escapeHtml(cropName)} 재배 중</span>
-          </div>
-          <div class="growers-card">
-            ${growersHtml}
-          </div>
-        </div>
-
-        <div class="section-block">
-          <div class="section-header">
-            <span class="section-title">경험 공유</span>
+            <span class="section-title">${escapeHtml(activeBoard.label)}</span>
             <div style="display: flex; align-items: center; gap: 8px;">
               <button type="button" class="post-write-pill" onclick="openPostModal()">+ 글쓰기</button>
               <span class="section-link">최신순</span>
             </div>
           </div>
-          ${postsHtml || `<div class="post-card"><p class="page-sub">아직 ${escapeHtml(cropName)} 경험 공유 글이 없어요. 첫 글을 남겨보세요!</p></div>`}
+          ${postsHtml || `<div class="post-card"><p class="page-sub">아직 ${escapeHtml(activeBoard.label)}에 올라온 글이 없어요. 첫 글을 남겨보세요!</p></div>`}
         </div>
       `;
     }
@@ -2161,12 +2210,36 @@
       }
     }
 
+    async function switchCommunityBoard(boardKey) {
+      state.communityBoard = boardKey;
+      render();
+      const params = new URLSearchParams();
+      params.set("board", boardKey);
+      if (state.bootstrap.my_crop?.id) {
+        params.set("crop_id", String(state.bootstrap.my_crop.id));
+      }
+      try {
+        const res = await fetch(`/api/bootstrap?${params.toString()}`);
+        if (res.ok) {
+          const data = await res.json();
+          state.bootstrap = data;
+          state.communityBoard = data.active_board || boardKey;
+          render();
+        }
+      } catch (err) {
+        showToast("게시판을 불러오는 중 오류가 발생했습니다.");
+      }
+    }
+
     function openPostModal() {
-      const cropName = state.bootstrap.my_crop?.crop_name || "식물";
+      const boards = state.bootstrap.community_boards || [];
+      const activeBoard = boards.find((b) => b.key === state.communityBoard) || { label: "커뮤니티" };
       state.postDraft = { growthLogId: null, imagePath: "", imageUrl: "" };
-      document.getElementById("post-modal-title").textContent = "경험 공유 글쓰기";
+      document.getElementById("post-modal-title").textContent = "게시글 작성";
+      const boardSelect = document.getElementById("post-board-select");
+      if (boardSelect) boardSelect.value = state.communityBoard || "foliage";
       const subEl = document.getElementById("post-modal-sub");
-      if (subEl) subEl.textContent = `${cropName}을(를) 키우며 발견한 변화나 질문을 나눠보세요.`;
+      if (subEl) subEl.textContent = `${activeBoard.label}에 새 글을 남겨보세요.`;
       document.getElementById("post-title-input").value = "";
       document.getElementById("post-content-input").value = "";
       renderPostModalPhoto();
@@ -2183,8 +2256,10 @@
         imageUrl: target.image_url || "",
       };
       document.getElementById("post-modal-title").textContent = "성장 일지 경험 공유";
+      const boardSelect = document.getElementById("post-board-select");
+      if (boardSelect) boardSelect.value = "custom";
       const subEl = document.getElementById("post-modal-sub");
-      if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 모임에 올립니다.`;
+      if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 맞춤 게시판에 올립니다.`;
       document.getElementById("post-title-input").value = "";
       document.getElementById("post-content-input").value = "";
       renderPostModalPhoto();
@@ -2222,32 +2297,35 @@
 
       const sharedFromJournal = Boolean(state.postDraft.growthLogId);
       const hasPhoto = Boolean(state.postDraft.imagePath);
+      const boardKey = document.getElementById("post-board-select")?.value || state.communityBoard || "foliage";
       const res = await fetch("/api/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
           content,
-          crop_id: state.bootstrap.my_crop?.crop_id || 1,
+          crop_id: state.bootstrap.my_crop?.crop_id || null,
           user_crop_id: state.bootstrap.my_crop?.id || null,
           growth_log_id: state.postDraft.growthLogId,
           image_path: state.postDraft.imagePath || "",
+          board_key: boardKey,
         }),
       });
       if (res.ok) {
         const data = await res.json();
         state.bootstrap = data.bootstrap;
+        state.communityBoard = data.bootstrap.active_board || boardKey;
         state.postDraft = { growthLogId: null, imagePath: "", imageUrl: "" };
         document.getElementById("post-title-input").value = "";
         document.getElementById("post-content-input").value = "";
         renderPostModalPhoto();
         closePostModal();
-        if (sharedFromJournal) {
+        if (sharedFromJournal || state.screen !== "community") {
           navigateTo("community");
         } else {
           render();
         }
-        showToast(hasPhoto ? "사진과 함께 경험 공유에 등록되었습니다." : "경험 공유 글이 등록되었습니다.");
+        showToast(hasPhoto ? "사진과 함께 게시글이 등록되었습니다." : "게시글이 등록되었습니다.");
       }
     }
 
@@ -2290,6 +2368,7 @@
         body: JSON.stringify({
           content,
           user_crop_id: state.bootstrap.my_crop?.id || null,
+          board_key: state.communityBoard || "foliage",
         }),
       });
       if (res.ok) {
@@ -2302,8 +2381,10 @@
 
     async function deleteComment(commentId) {
       if (!window.confirm("댓글을 삭제할까요?")) return;
-      const activeId = state.bootstrap.my_crop?.id;
-      const res = await fetch(`/api/comments/${commentId}${activeId ? `?crop_id=${activeId}` : ""}`, {
+      const params = new URLSearchParams();
+      if (state.bootstrap.my_crop?.id) params.set("crop_id", String(state.bootstrap.my_crop.id));
+      params.set("board", state.communityBoard || "foliage");
+      const res = await fetch(`/api/comments/${commentId}?${params.toString()}`, {
         method: "DELETE",
       });
       const data = await res.json().catch(() => ({}));
@@ -2318,8 +2399,10 @@
 
     async function deletePost(postId) {
       if (!window.confirm("이 게시글을 삭제할까요?")) return;
-      const activeId = state.bootstrap.my_crop?.id;
-      const res = await fetch(`/api/posts/${postId}${activeId ? `?crop_id=${activeId}` : ""}`, {
+      const params = new URLSearchParams();
+      if (state.bootstrap.my_crop?.id) params.set("crop_id", String(state.bootstrap.my_crop.id));
+      params.set("board", state.communityBoard || "foliage");
+      const res = await fetch(`/api/posts/${postId}?${params.toString()}`, {
         method: "DELETE",
       });
       const data = await res.json().catch(() => ({}));
