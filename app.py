@@ -589,24 +589,36 @@ def api_send_message(
 
 
 @app.post("/api/posts")
-def api_create_post(request: Request, payload: PostPayload) -> JSONResponse:
+async def api_create_post(
+    request: Request,
+    title: str = Form(...),
+    content: str = Form(...),
+    crop_id: int | None = Form(None),
+    user_crop_id: int | None = Form(None),
+    growth_log_id: int | None = Form(None),
+    image_path: str = Form(""),
+    board_key: str = Form("foliage"),
+    photo: UploadFile | None = File(default=None),
+) -> JSONResponse:
     user = _require_current_user(request)
-    if not payload.title.strip() or not payload.content.strip():
+    if not title.strip() or not content.strip():
         raise HTTPException(status_code=400, detail="제목과 내용을 모두 입력해 주세요.")
+    uploaded_path = await _save_uploaded_image(photo) if photo is not None and photo.filename else None
+    final_image_path = uploaded_path if uploaded_path else image_path
     post_id = insert_community_post(
         user_id=user["id"],
-        crop_id=payload.crop_id,
-        title=payload.title,
-        content=payload.content,
-        growth_log_id=payload.growth_log_id,
-        image_path=payload.image_path,
-        board_key=payload.board_key,
+        crop_id=crop_id,
+        title=title,
+        content=content,
+        growth_log_id=growth_log_id,
+        image_path=final_image_path,
+        board_key=board_key,
     )
     return JSONResponse(
         {
             "post_id": post_id,
             "bootstrap": get_app_bootstrap(
-                user["id"], active_crop_id=payload.user_crop_id, board_key=payload.board_key
+                user["id"], active_crop_id=user_crop_id, board_key=board_key
             ),
         }
     )

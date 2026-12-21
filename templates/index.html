@@ -120,13 +120,17 @@
               <option value="market">장터 게시판</option>
             </select>
           </div>
+          <div class="field-group">
+            <label class="field-label" for="post-photo-input">사진 첨부 (선택)</label>
+            <input id="post-photo-input" class="field-input" style="padding-top:9px;" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewPostPhotoFile(this)" />
+          </div>
           <div id="post-photo-preview-wrap" class="post-modal-photo-wrap hidden">
-            <img id="post-photo-preview-img" class="post-modal-photo-img" src="" alt="공유할 일지 사진" />
+            <img id="post-photo-preview-img" class="post-modal-photo-img" src="" alt="첨부 사진 미리보기" />
             <button type="button" class="post-modal-photo-remove" onclick="clearPostDraftPhoto()">사진 빼기</button>
           </div>
           <input id="post-title-input" class="modal-field-input" type="text" placeholder="제목 (예: 잎 끝이 조금 마를 때)" required />
           <textarea id="post-content-input" class="modal-field-textarea" placeholder="내용을 입력하세요." required></textarea>
-          <button type="submit" class="modal-primary-btn">게시하기</button>
+          <button id="post-submit-btn" type="submit" class="modal-primary-btn">게시하기</button>
         </form>
       </div>
     </div>
@@ -2242,6 +2246,8 @@
       if (subEl) subEl.textContent = `${activeBoard.label}에 새 글을 남겨보세요.`;
       document.getElementById("post-title-input").value = "";
       document.getElementById("post-content-input").value = "";
+      const photoInput = document.getElementById("post-photo-input");
+      if (photoInput) photoInput.value = "";
       renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
     }
@@ -2262,6 +2268,8 @@
       if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 맞춤 게시판에 올립니다.`;
       document.getElementById("post-title-input").value = "";
       document.getElementById("post-content-input").value = "";
+      const photoInput = document.getElementById("post-photo-input");
+      if (photoInput) photoInput.value = "";
       renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
     }
@@ -2279,9 +2287,24 @@
       }
     }
 
+    function previewPostPhotoFile(input) {
+      const file = input && input.files ? input.files[0] : null;
+      if (!file) {
+        if (!state.postDraft.imagePath) {
+          state.postDraft.imageUrl = "";
+          renderPostModalPhoto();
+        }
+        return;
+      }
+      state.postDraft.imageUrl = URL.createObjectURL(file);
+      renderPostModalPhoto();
+    }
+
     function clearPostDraftPhoto() {
       state.postDraft.imagePath = "";
       state.postDraft.imageUrl = "";
+      const photoInput = document.getElementById("post-photo-input");
+      if (photoInput) photoInput.value = "";
       renderPostModalPhoto();
     }
 
@@ -2295,29 +2318,51 @@
       const content = document.getElementById("post-content-input").value.trim();
       if (!title || !content) return;
 
+      const submitBtn = document.getElementById("post-submit-btn");
+      const photoInput = document.getElementById("post-photo-input");
+      const selectedFile = photoInput && photoInput.files ? photoInput.files[0] : null;
       const sharedFromJournal = Boolean(state.postDraft.growthLogId);
-      const hasPhoto = Boolean(state.postDraft.imagePath);
+      const hasPhoto = Boolean(selectedFile || state.postDraft.imagePath);
       const boardKey = document.getElementById("post-board-select")?.value || state.communityBoard || "foliage";
-      const res = await fetch("/api/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          content,
-          crop_id: state.bootstrap.my_crop?.crop_id || null,
-          user_crop_id: state.bootstrap.my_crop?.id || null,
-          growth_log_id: state.postDraft.growthLogId,
-          image_path: state.postDraft.imagePath || "",
-          board_key: boardKey,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+
+      const formData = new FormData();
+      formData.append("title", title);
+      formData.append("content", content);
+      formData.append("board_key", boardKey);
+      if (state.bootstrap.my_crop?.crop_id) {
+        formData.append("crop_id", String(state.bootstrap.my_crop.crop_id));
+      }
+      if (state.bootstrap.my_crop?.id) {
+        formData.append("user_crop_id", String(state.bootstrap.my_crop.id));
+      }
+      if (state.postDraft.growthLogId) {
+        formData.append("growth_log_id", String(state.postDraft.growthLogId));
+      }
+      formData.append("image_path", state.postDraft.imagePath || "");
+      if (selectedFile) {
+        formData.append("photo", selectedFile);
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "게시 중...";
+      }
+      try {
+        const res = await fetch("/api/posts", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || "게시글 등록에 실패했습니다.");
+          return;
+        }
         state.bootstrap = data.bootstrap;
         state.communityBoard = data.bootstrap.active_board || boardKey;
         state.postDraft = { growthLogId: null, imagePath: "", imageUrl: "" };
         document.getElementById("post-title-input").value = "";
         document.getElementById("post-content-input").value = "";
+        if (photoInput) photoInput.value = "";
         renderPostModalPhoto();
         closePostModal();
         if (sharedFromJournal || state.screen !== "community") {
@@ -2326,6 +2371,13 @@
           render();
         }
         showToast(hasPhoto ? "사진과 함께 게시글이 등록되었습니다." : "게시글이 등록되었습니다.");
+      } catch (err) {
+        showToast("게시글 등록 중 오류가 발생했습니다.");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "게시하기";
+        }
       }
     }
 
