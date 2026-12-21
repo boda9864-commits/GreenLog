@@ -5,13 +5,19 @@ from datetime import date, datetime, timedelta
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 import secrets
 import sqlite3
 from typing import Any, Iterator
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "greenlog.db"
+DATA_DIR = (
+    Path(os.environ["GREENLOG_DATA_DIR"]).resolve()
+    if os.environ.get("GREENLOG_DATA_DIR", "").strip()
+    else BASE_DIR
+)
+DB_PATH = DATA_DIR / "greenlog.db"
 
 WEEKDAY_KO = ["월", "화", "수", "목", "금", "토", "일"]
 PBKDF2_ITERATIONS = 100_000
@@ -475,6 +481,10 @@ def ensure_auth_schema() -> None:
             conn.execute(
                 "ALTER TABLE growth_logs ADD COLUMN watering_amount TEXT NOT NULL DEFAULT ''"
             )
+        if "care_tags" not in log_cols:
+            conn.execute(
+                "ALTER TABLE growth_logs ADD COLUMN care_tags TEXT NOT NULL DEFAULT '[]'"
+            )
 
         # 기존 샘플 계정들에 비밀번호가 비어 있으면 체험용 기본 비밀번호('1234') 설정
         empty_pw_users = conn.execute(
@@ -644,7 +654,7 @@ def create_user(
                 clean_location,
                 date.today().isoformat(),
                 "모종",
-                "static/assets/home-hero.png",
+                "",
             ),
         )
         conn.commit()
@@ -830,7 +840,7 @@ def get_app_bootstrap(
             item["days_elapsed"] = compute_days_elapsed(item["started_at"])
             item["started_at_label"] = format_short_month_day(item["started_at"])
             item["hero_image_url"] = _normalize_asset_url(
-                item["hero_image_path"] or "static/assets/home-hero.png"
+                item["hero_image_path"] or ""
             )
             item["care_tips"] = get_crop_care_tips(
                 item["crop_name"], item.get("growth_stage", "")
@@ -886,7 +896,7 @@ def add_user_crop(
     location: str = "베란다",
     started_at: str | None = None,
     growth_stage: str = "모종",
-    hero_image_path: str = "static/assets/home-hero.png",
+    hero_image_path: str = "",
 ) -> int:
     """사용자의 내 작물 목록에 새 식물을 추가합니다 (목록에 없는 식물도 자동 등록)."""
     clean_crop = crop_name.strip()
@@ -896,7 +906,7 @@ def add_user_crop(
     clean_location = location.strip() or "베란다"
     clean_started = (started_at or "").strip() or date.today().isoformat()
     clean_stage = growth_stage.strip() or "모종"
-    clean_hero = hero_image_path.strip() or "static/assets/home-hero.png"
+    clean_hero = hero_image_path.strip()
 
     with get_conn() as conn:
         cur = conn.cursor()
@@ -1006,6 +1016,38 @@ def user_owns_crop(user_id: int, user_crop_id: int) -> bool:
     return row is not None
 
 
+def _normalize_care_tags(raw: str | list[str] | None) -> list[str]:
+    """관리 태그 문자열(JSON/쉼표구분) 또는 리스트를 중복 없는 문자열 목록으로 정리합니다."""
+    if raw is None:
+        return []
+    items: list[Any]
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+                items = parsed if isinstance(parsed, list) else []
+            except json.JSONDecodeError:
+                items = [part.strip() for part in text.split(",")]
+        else:
+            items = [part.strip() for part in text.split(",")]
+    else:
+        return []
+
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in items:
+        label = str(item or "").strip()
+        if label and label not in seen:
+            seen.add(label)
+            cleaned.append(label)
+    return cleaned
+
+
 def list_growth_logs(
     conn: sqlite3.Connection, user_crop_id: int, started_at: str
 ) -> list[dict[str, Any]]:
@@ -1013,7 +1055,7 @@ def list_growth_logs(
     rows = conn.execute(
         """
         SELECT gl.id, gl.user_crop_id, gl.log_date, gl.title, gl.image_path, gl.memo, gl.created_at,
-               gl.watered, gl.watering_amount,
+               gl.watered, gl.watering_amount, gl.care_tags,
                ai.id AS ai_id, ai.status AS ai_status, ai.badge_label AS ai_badge_label,
                ai.headline AS ai_headline, ai.summary AS ai_summary,
                ai.check_items_json AS ai_check_items_json,
@@ -1071,6 +1113,7 @@ def list_growth_logs(
                 "memo": item["memo"],
                 "watered": bool(item.get("watered")),
                 "watering_amount": item.get("watering_amount") or "",
+                "care_tags": _normalize_care_tags(item.get("care_tags")),
                 "inspection": inspection,
             }
         )
@@ -1158,15 +1201,19 @@ def save_growth_log_with_inspection(
     inspection: dict[str, Any] | None,
     watered: bool = False,
     watering_amount: str = "",
+    care_tags: list[str] | None = None,
 ) -> int:
-    """새 성장 일지와 물 주기 여부, AI 점검 결과를 DB에 함께 저장하고 생성된 log_id를 반환합니다."""
+    """새 성장 일지와 물 주기·관리 태그·AI 점검 결과를 DB에 함께 저장하고 생성된 log_id를 반환합니다."""
     clean_amount = watering_amount.strip() if watered else ""
+    clean_tags = _normalize_care_tags(care_tags)
     clean_memo = memo.strip()
     if not clean_memo:
+        summary_parts: list[str] = []
         if watered:
-            clean_memo = f"물을 주었어요 ({clean_amount})." if clean_amount else "오늘 물을 주었어요."
-        else:
-            clean_memo = "오늘의 작물 상태를 기록했습니다."
+            summary_parts.append(f"물을 주었어요({clean_amount})" if clean_amount else "물을 주었어요")
+        if clean_tags:
+            summary_parts.append(f"{', '.join(clean_tags)} 관리를 했어요")
+        clean_memo = " · ".join(summary_parts) + "." if summary_parts else "오늘의 작물 상태를 기록했습니다."
     first_sentence = clean_memo.split(".")[0].strip()
     title = first_sentence[:22] + ("..." if len(first_sentence) > 22 else "")
 
@@ -1174,8 +1221,8 @@ def save_growth_log_with_inspection(
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO growth_logs (user_crop_id, log_date, title, image_path, memo, watered, watering_amount)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO growth_logs (user_crop_id, log_date, title, image_path, memo, watered, watering_amount, care_tags)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_crop_id,
@@ -1185,6 +1232,7 @@ def save_growth_log_with_inspection(
                 clean_memo,
                 1 if watered else 0,
                 clean_amount,
+                json.dumps(clean_tags, ensure_ascii=False),
             ),
         )
         log_id = int(cur.lastrowid)
@@ -1225,8 +1273,9 @@ def update_growth_log(
     memo: str,
     watered: bool | None = None,
     watering_amount: str | None = None,
+    care_tags: list[str] | None = None,
 ) -> bool:
-    """본인 소유 성장 일지의 날짜와 메모, 물 주기 기록을 수정합니다."""
+    """본인 소유 성장 일지의 날짜와 메모, 물 주기·관리 태그 기록을 수정합니다."""
     clean_memo = memo.strip() or "오늘의 작물 상태를 기록했습니다."
     first_sentence = clean_memo.split(".")[0].strip()
     title = first_sentence[:22] + ("..." if len(first_sentence) > 22 else "")
@@ -1234,7 +1283,7 @@ def update_growth_log(
     with get_conn() as conn:
         owner = conn.execute(
             """
-            SELECT gl.id, gl.watered, gl.watering_amount
+            SELECT gl.id, gl.watered, gl.watering_amount, gl.care_tags
             FROM growth_logs gl
             JOIN user_crops uc ON gl.user_crop_id = uc.id
             WHERE gl.id = ? AND uc.user_id = ?
@@ -1253,16 +1302,56 @@ def update_growth_log(
             )
         else:
             next_amount = ""
+        next_tags_json = (
+            owner["care_tags"] or "[]"
+            if care_tags is None
+            else json.dumps(_normalize_care_tags(care_tags), ensure_ascii=False)
+        )
 
         conn.execute(
             """
             UPDATE growth_logs
-            SET log_date = ?, title = ?, memo = ?, watered = ?, watering_amount = ?
+            SET log_date = ?, title = ?, memo = ?, watered = ?, watering_amount = ?, care_tags = ?
             WHERE id = ?
             """,
-            (log_date, title, clean_memo, next_watered, next_amount, log_id),
+            (log_date, title, clean_memo, next_watered, next_amount, next_tags_json, log_id),
         )
         conn.commit()
+    return True
+
+
+def delete_growth_log(user_id: int, log_id: int) -> bool:
+    """본인 소유 성장 일지를 삭제하고, 더 이상 쓰이지 않는 업로드 사진을 정리합니다."""
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT gl.id, gl.image_path
+            FROM growth_logs gl
+            JOIN user_crops uc ON gl.user_crop_id = uc.id
+            WHERE gl.id = ? AND uc.user_id = ?
+            """,
+            (log_id, user_id),
+        ).fetchone()
+        if row is None:
+            return False
+
+        image_path = row["image_path"] or ""
+        conn.execute("DELETE FROM growth_logs WHERE id = ?", (log_id,))
+        conn.commit()
+
+        if image_path.startswith("uploads/"):
+            used_in_logs = conn.execute(
+                "SELECT COUNT(*) FROM growth_logs WHERE image_path = ?",
+                (image_path,),
+            ).fetchone()[0]
+            used_in_crops = conn.execute(
+                "SELECT COUNT(*) FROM user_crops WHERE hero_image_path = ?",
+                (image_path,),
+            ).fetchone()[0]
+            if used_in_logs == 0 and used_in_crops == 0:
+                target = DATA_DIR / "uploads" / Path(image_path).name
+                if target.is_file():
+                    target.unlink(missing_ok=True)
     return True
 
 

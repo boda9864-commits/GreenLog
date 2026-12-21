@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS growth_logs (
     memo TEXT NOT NULL DEFAULT '',               -- 재배 메모
     watered INTEGER NOT NULL DEFAULT 0,          -- 물 주기 여부 (0: 안 줌, 1: 줌)
     watering_amount TEXT NOT NULL DEFAULT '',    -- 물 준 양 (예: 조금, 적당히, 흠뻑)
+    care_tags TEXT NOT NULL DEFAULT '[]',        -- 기타 관리 태그 JSON (예: ["영양제", "순따기"])
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY (user_crop_id) REFERENCES user_crops(id) ON DELETE CASCADE
 );

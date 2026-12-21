@@ -1,0 +1,14 @@
+.venv/
+.env
+.git/
+__pycache__/
+*.pyc
+.DS_Store
+greenlog.db
+greenlog.db-*
+uploads/*
+!uploads/.gitkeep
+node_modules/
+android/
+mobile_www/
+*.apk

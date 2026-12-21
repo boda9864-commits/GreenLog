@@ -11,14 +11,17 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from ai_inspector import analyze_leaf_image, get_gemini_config
+from ai_inspector import _build_api_error_result, analyze_leaf_image, get_ai_status
 from db import (
+    DATA_DIR,
+    DB_PATH,
     add_user_crop,
     authenticate_user,
     consume_verification_code,
     create_session,
     create_user,
     create_verification_code,
+    delete_growth_log,
     delete_session,
     delete_user_crop,
     ensure_auth_schema,
@@ -42,7 +45,7 @@ from mailer import get_smtp_config, send_verification_email
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-UPLOADS_DIR = BASE_DIR / "uploads"
+UPLOADS_DIR = DATA_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -50,7 +53,7 @@ SESSION_COOKIE_NAME = "greenlog_session"
 
 app = FastAPI(title="그린로그 (GreenLog)")
 
-UPLOADS_DIR.mkdir(exist_ok=True)
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -58,8 +61,8 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 @app.on_event("startup")
 def on_startup() -> None:
-    if not (BASE_DIR / "greenlog.db").exists():
-        init_database()
+    if not DB_PATH.exists():
+        init_database(seed_demo=False)
     ensure_auth_schema()
 
 
@@ -119,6 +122,7 @@ class SaveLogPayload(BaseModel):
     memo: str
     watered: bool = False
     watering_amount: str = ""
+    care_tags: list[str] = []
     inspection: dict[str, Any] | None = None
 
 
@@ -127,6 +131,7 @@ class UpdateLogPayload(BaseModel):
     memo: str
     watered: bool | None = None
     watering_amount: str | None = None
+    care_tags: list[str] | None = None
 
 
 class MessagePayload(BaseModel):
@@ -299,9 +304,8 @@ def api_logout(request: Request) -> JSONResponse:
 
 @app.get("/api/ai-status")
 def api_ai_status() -> JSONResponse:
-    api_key, model = get_gemini_config()
     return JSONResponse(
-        {"gemini_configured": bool(api_key), "model": model},
+        get_ai_status(),
         headers={"Access-Control-Allow-Origin": "*"},
     )
 
@@ -319,19 +323,24 @@ def api_mail_status() -> JSONResponse:
 
 
 async def _resolve_log_image(
-    photo: UploadFile | None, demo_image_path: str
-) -> tuple[str, Path]:
+    photo: UploadFile | None, demo_image_path: str, require_image: bool = False
+) -> tuple[str, Path | None]:
     """업로드된 사진 또는 허용된 기본 자산 경로를 안전하게 해석합니다."""
     uploaded_rel = await _save_uploaded_image(photo)
     if uploaded_rel is not None:
-        return uploaded_rel, BASE_DIR / uploaded_rel
-    safe_demo = Path(demo_image_path)
-    resolved_demo = (BASE_DIR / safe_demo).resolve()
-    assets_root = (STATIC_DIR / "assets").resolve()
-    if not resolved_demo.is_file() or assets_root not in resolved_demo.parents:
-        resolved_demo = assets_root / "log-1204-leaf.png"
-        return "static/assets/log-1204-leaf.png", resolved_demo
-    return str(resolved_demo.relative_to(BASE_DIR)), resolved_demo
+        return uploaded_rel, UPLOADS_DIR / Path(uploaded_rel).name
+
+    clean_demo = (demo_image_path or "").strip()
+    if clean_demo:
+        safe_demo = Path(clean_demo)
+        resolved_demo = (BASE_DIR / safe_demo).resolve()
+        assets_root = (STATIC_DIR / "assets").resolve()
+        if resolved_demo.is_file() and assets_root in resolved_demo.parents:
+            return str(resolved_demo.relative_to(BASE_DIR)), resolved_demo
+
+    if require_image:
+        raise HTTPException(status_code=400, detail="AI 잎 점검을 하려면 먼저 작물 사진을 추가해 주세요.")
+    return "", None
 
 
 @app.post("/api/inspect")
@@ -340,16 +349,22 @@ async def api_inspect(
     log_date: str = Form("2026-12-04"),
     memo: str = Form(""),
     crop_name: str = Form("방울토마토"),
-    demo_image_path: str = Form("static/assets/log-1204-leaf.png"),
+    demo_image_path: str = Form(""),
     photo: UploadFile | None = File(default=None),
 ) -> JSONResponse:
     """사진을 저장한 뒤 AI 잎 상태 보조 점검을 수행합니다."""
     _require_current_user(request)
-    stored_rel_path, inspection_target = await _resolve_log_image(photo, demo_image_path)
-
-    inspection = await asyncio.to_thread(
-        analyze_leaf_image, inspection_target, memo, crop_name
+    stored_rel_path, inspection_target = await _resolve_log_image(
+        photo, demo_image_path, require_image=True
     )
+    assert inspection_target is not None
+
+    try:
+        inspection = await asyncio.to_thread(
+            analyze_leaf_image, inspection_target, memo, crop_name
+        )
+    except Exception as exc:
+        inspection = _build_api_error_result(exc)
     return JSONResponse(
         {
             "image_path": stored_rel_path,
@@ -375,7 +390,7 @@ async def api_add_crop(
     """사용자의 내 작물 목록에 새 식물을 추가합니다."""
     user = _require_current_user(request)
     uploaded_rel = await _save_uploaded_image(photo)
-    hero_path = uploaded_rel or "static/assets/home-hero.png"
+    hero_path = uploaded_rel or ""
     try:
         new_id = add_user_crop(
             user_id=user["id"],
@@ -450,6 +465,7 @@ def api_save_log(request: Request, payload: SaveLogPayload) -> JSONResponse:
         inspection=payload.inspection,
         watered=payload.watered,
         watering_amount=payload.watering_amount,
+        care_tags=payload.care_tags,
     )
     return JSONResponse(
         {"log_id": log_id, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=payload.user_crop_id)}
@@ -464,10 +480,11 @@ async def api_save_direct_log(
     memo: str = Form(""),
     watered: str = Form("false"),
     watering_amount: str = Form(""),
-    demo_image_path: str = Form("static/assets/log-1204-leaf.png"),
+    care_tags: str = Form("[]"),
+    demo_image_path: str = Form(""),
     photo: UploadFile | None = File(default=None),
 ) -> JSONResponse:
-    """AI 점검 없이 물 주기·메모·사진을 성장 일지에 바로 저장합니다."""
+    """AI 점검 없이 물 주기·관리 태그·메모·사진을 성장 일지에 바로 저장합니다."""
     user = _require_current_user(request)
     if not user_owns_crop(user["id"], user_crop_id):
         raise HTTPException(status_code=403, detail="본인의 작물에만 일지를 저장할 수 있습니다.")
@@ -482,6 +499,7 @@ async def api_save_direct_log(
         inspection=None,
         watered=is_watered,
         watering_amount=watering_amount,
+        care_tags=care_tags,
     )
     return JSONResponse(
         {"log_id": log_id, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=user_crop_id)}
@@ -492,7 +510,7 @@ async def api_save_direct_log(
 def api_update_log(
     request: Request, log_id: int, payload: UpdateLogPayload, crop_id: int | None = None
 ) -> JSONResponse:
-    """저장된 성장 일지의 날짜와 메모, 물 주기 여부를 수정합니다."""
+    """저장된 성장 일지의 날짜와 메모, 물 주기·관리 태그를 수정합니다."""
     user = _require_current_user(request)
     updated = update_growth_log(
         user_id=user["id"],
@@ -501,9 +519,20 @@ def api_update_log(
         memo=payload.memo,
         watered=payload.watered,
         watering_amount=payload.watering_amount,
+        care_tags=payload.care_tags,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="수정할 성장 일지를 찾을 수 없습니다.")
+    return JSONResponse({"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)})
+
+
+@app.delete("/api/logs/{log_id}")
+def api_delete_log(request: Request, log_id: int, crop_id: int | None = None) -> JSONResponse:
+    """저장된 성장 일지를 삭제합니다."""
+    user = _require_current_user(request)
+    deleted = delete_growth_log(user_id=user["id"], log_id=log_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="삭제할 성장 일지를 찾을 수 없습니다.")
     return JSONResponse({"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)})
 
 

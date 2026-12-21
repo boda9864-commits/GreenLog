@@ -6,22 +6,36 @@
    Pillow 기반 로컬 보조 분석으로 안전하게 대체(fallback)합니다.
 """
 
+import base64
 from io import BytesIO
+import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, Literal
+import urllib.error
+import urllib.request
 
 from google import genai
 from google.genai import types
-from PIL import Image, ImageStat
+from PIL import Image, ImageOps, ImageStat
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 
+logger = logging.getLogger("greenlog.ai")
+
 DISCLAIMER_TEXT = "참고용 결과이며 병해를 확정하지 않습니다"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
+FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
+FALLBACK_GROQ_MODELS = [
+    "qwen/qwen3.8-27b",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+]
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 BADGE_LABELS = {
     "normal": "AI 점검 · 특이사항 없음",
@@ -107,25 +121,50 @@ def get_gemini_config() -> tuple[str, str]:
     return api_key, model
 
 
+def get_groq_config() -> tuple[str, str]:
+    """환경 변수 또는 `.env`에서 Groq API 키와 비전 모델명을 가져옵니다."""
+    file_env = _read_env_file()
+    api_key = (os.environ.get("GROQ_API_KEY") or file_env.get("GROQ_API_KEY") or "").strip()
+    if api_key in {"", "여기에_발급받은_Groq_API_키를_넣으세요"}:
+        api_key = ""
+    model = (os.environ.get("GROQ_MODEL") or file_env.get("GROQ_MODEL") or DEFAULT_GROQ_MODEL).strip()
+    return api_key, model
+
+
+def get_ai_status() -> dict[str, Any]:
+    """현재 활성화된 AI 공급자(Groq/Gemini)와 모델 상태를 반환합니다."""
+    groq_key, groq_model = get_groq_config()
+    gemini_key, gemini_model = get_gemini_config()
+    if groq_key:
+        provider = "groq"
+        active_model = groq_model
+    elif gemini_key:
+        provider = "gemini"
+        active_model = gemini_model
+    else:
+        provider = "none"
+        active_model = groq_model
+    return {
+        "provider": provider,
+        "groq_configured": bool(groq_key),
+        "gemini_configured": bool(gemini_key),
+        "model": active_model,
+    }
+
+
 def _prepare_jpeg_bytes(image_path: Path, max_side: int = 1024) -> bytes:
     """고해상도 사진을 API 전송용으로 적당한 크기(최대 1024px)의 JPEG로 변환합니다."""
     with Image.open(image_path) as img:
-        rgb = img.convert("RGB")
+        transposed = ImageOps.exif_transpose(img)
+        rgb = transposed.convert("RGB")
         rgb.thumbnail((max_side, max_side))
         buf = BytesIO()
         rgb.save(buf, format="JPEG", quality=88)
         return buf.getvalue()
 
 
-def _analyze_with_gemini(
-    image_path: Path,
-    memo: str,
-    api_key: str,
-    model: str,
-    crop_name: str = "방울토마토",
-) -> dict[str, Any]:
-    """Gemini Vision API로 잎 사진을 분석해 구조화된 점검 결과를 반환합니다."""
-    jpeg_bytes = _prepare_jpeg_bytes(image_path)
+def _build_inspection_prompt(memo: str, crop_name: str = "방울토마토") -> str:
+    """작물명과 사용자 메모를 반영한 잎 상태 분석 프롬프트를 생성합니다."""
     memo_text = memo.strip() or "(작성된 메모 없음)"
     clean_crop = (crop_name or "방울토마토").strip()
     is_tomato = "토마토" in clean_crop
@@ -135,7 +174,7 @@ def _analyze_with_gemini(
         else f"[{clean_crop} 및 원예 작물 주요 병해·바이러스·해충 감별 기준 (대표 예시이며 제한 목록이 아님)]"
     )
 
-    prompt = f"""
+    return f"""
 당신은 작물 재배 초보자를 돕는 '그린로그(GreenLog)' 앱의 전문 식물 관리 AI 보조 점검 도우미입니다.
 사용자가 올린 **{clean_crop}** 사진과 메모를 보고, **실제로 사진에서 눈에 보이는 증상**을 기준으로
 {clean_crop}에 나타날 수 있는 바이러스병, 곰팡이·세균성 병해, 해충 피해, 생리장해 중 가장 부합하는 원인을 세밀하게 분석해 주세요.
@@ -181,27 +220,14 @@ def _analyze_with_gemini(
    - check_items / action_guide: 각 항목 45자 이내의 짧은 행동 문장 2~3개
 """.strip()
 
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(
-            timeout=15_000,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
-    )
-    response = client.models.generate_content(
-        model=model,
-        contents=[
-            prompt,
-            types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"),
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=LeafInspectionSchema,
-            temperature=0.2,
-        ),
-    )
 
-    parsed = LeafInspectionSchema.model_validate_json(response.text)
+def _format_inspection_result(
+    parsed: LeafInspectionSchema,
+    image_path: Path,
+    analysis_source: str,
+    model: str,
+) -> dict[str, Any]:
+    """검증된 스키마 응답을 그린로그 프론트엔드 형식 dict로 정리합니다."""
     check_items = [item.strip() for item in parsed.check_items if item.strip()][:3]
     if not check_items:
         check_items = [
@@ -231,9 +257,168 @@ def _analyze_with_gemini(
         "guidance": parsed.guidance.strip(),
         "disclaimer": DISCLAIMER_TEXT,
         "show_highlight": image_path.name == "log-1204-leaf.png" and parsed.status == "caution",
-        "analysis_source": "gemini",
+        "analysis_source": analysis_source,
         "model": model,
     }
+
+
+def _build_groq_response_format() -> dict[str, Any]:
+    """Groq Structured Outputs(strict JSON schema) 정의를 반환합니다."""
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "leaf_inspection_result",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string", "enum": ["normal", "caution", "retake_needed"]},
+                    "headline": {"type": "string"},
+                    "summary": {"type": "string"},
+                    "suspected_conditions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "likelihood": {"type": "string", "enum": ["높음", "보통", "낮음"]},
+                                "reason": {"type": "string"},
+                            },
+                            "required": ["name", "likelihood", "reason"],
+                            "additionalProperties": False,
+                        },
+                    },
+                    "cause_and_environment": {"type": "string"},
+                    "check_items": {"type": "array", "items": {"type": "string"}},
+                    "action_guide": {"type": "array", "items": {"type": "string"}},
+                    "guidance": {"type": "string"},
+                },
+                "required": [
+                    "status",
+                    "headline",
+                    "summary",
+                    "suspected_conditions",
+                    "cause_and_environment",
+                    "check_items",
+                    "action_guide",
+                    "guidance",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+def _analyze_with_groq(
+    image_path: Path,
+    memo: str,
+    api_key: str,
+    model: str,
+    crop_name: str = "방울토마토",
+) -> dict[str, Any]:
+    """Groq Vision API(Llama 4 Scout 등)로 잎 사진을 분석해 구조화된 점검 결과를 반환합니다."""
+    jpeg_bytes = _prepare_jpeg_bytes(image_path)
+    b64_img = base64.b64encode(jpeg_bytes).decode("ascii")
+    prompt = _build_inspection_prompt(memo=memo, crop_name=crop_name)
+
+    def _post_groq(response_format: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            "model": model,
+            "temperature": 0.2,
+            "max_tokens": 900,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "반드시 유효한 JSON 객체만 출력하세요. "
+                        "필드는 status('normal'|'caution'|'retake_needed'), headline, summary, "
+                        "suspected_conditions([name, likelihood('높음'|'보통'|'낮음'), reason]), "
+                        "cause_and_environment, check_items, action_guide, guidance 입니다."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"},
+                        },
+                    ],
+                },
+            ],
+            "response_format": response_format,
+        }
+        req = urllib.request.Request(
+            GROQ_CHAT_URL,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "GreenLog/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        raw_resp = _post_groq(_build_groq_response_format())
+    except urllib.error.HTTPError as http_err:
+        detail = http_err.read().decode("utf-8", "ignore")
+        if http_err.code == 400 and "response_format" in detail:
+            raw_resp = _post_groq({"type": "json_object"})
+        else:
+            raise RuntimeError(f"HTTP {http_err.code}: {detail}") from http_err
+
+    content = raw_resp["choices"][0]["message"]["content"]
+    parsed = LeafInspectionSchema.model_validate_json(content)
+    return _format_inspection_result(
+        parsed=parsed,
+        image_path=image_path,
+        analysis_source="groq",
+        model=model,
+    )
+
+
+def _analyze_with_gemini(
+    image_path: Path,
+    memo: str,
+    api_key: str,
+    model: str,
+    crop_name: str = "방울토마토",
+) -> dict[str, Any]:
+    """Gemini Vision API로 잎 사진을 분석해 구조화된 점검 결과를 반환합니다."""
+    jpeg_bytes = _prepare_jpeg_bytes(image_path)
+    prompt = _build_inspection_prompt(memo=memo, crop_name=crop_name)
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=15_000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+    response = client.models.generate_content(
+        model=model,
+        contents=[
+            prompt,
+            types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"),
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=LeafInspectionSchema,
+            temperature=0.2,
+        ),
+    )
+
+    parsed = LeafInspectionSchema.model_validate_json(response.text)
+    return _format_inspection_result(
+        parsed=parsed,
+        image_path=image_path,
+        analysis_source="gemini",
+        model=model,
+    )
 
 
 def _fallback_local_analysis(image_path: Path, memo: str, reason: str = "") -> dict[str, Any]:
@@ -400,8 +585,12 @@ def _summarize_api_error(exc: Exception | None) -> str:
         return "API 사용 한도를 초과했습니다. 잠시 후 다시 시도해 주세요. (429 오류)"
     if "503" in msg or "unavailable" in lower:
         return "AI 서버가 일시적으로 혼잡해 응답하지 못했습니다. (503 오류)"
-    if "401" in msg or "api_key" in lower or "invalid" in lower:
-        return "설정된 Gemini API 키가 올바르지 않습니다."
+    if "504" in msg or "deadline" in lower:
+        return "AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요. (504 오류)"
+    if "model_not_found" in lower:
+        return "선택된 AI 모델을 사용할 수 없습니다. 모델 설정을 확인해 주세요."
+    if "401" in msg or "api_key" in lower or "invalid_api_key" in lower or "authentication" in lower:
+        return "설정된 AI API 키가 올바르지 않습니다."
     if "nodename" in lower or "connect" in lower or "timeout" in lower:
         return "인터넷 또는 외부 AI 서버에 연결할 수 없습니다."
     return "일시적인 AI 연결 오류가 발생했습니다."
@@ -429,13 +618,31 @@ def _build_api_error_result(exc: Exception | None) -> dict[str, Any]:
 def analyze_leaf_image(
     image_path: Path, memo: str = "", crop_name: str = "방울토마토"
 ) -> dict[str, Any]:
-    """Gemini API 키가 있으면 Gemini로 분석하고, 실패 시 거짓 정상 판정 대신 실패 상태를 반환합니다."""
+    """Groq 또는 Gemini API 키가 있으면 AI로 분석하고, 실패 시 거짓 정상 판정 대신 실패 상태를 반환합니다."""
+    groq_key, groq_model = get_groq_config()
+    if groq_key:
+        candidate_models = [groq_model] + [m for m in FALLBACK_GROQ_MODELS if m != groq_model]
+        last_error: Exception | None = None
+        for candidate in candidate_models:
+            try:
+                return _analyze_with_groq(
+                    image_path,
+                    memo,
+                    api_key=groq_key,
+                    model=candidate,
+                    crop_name=crop_name,
+                )
+            except Exception as exc:
+                last_error = exc
+                logger.warning("Groq API 호출 실패 (%s): %s", candidate, exc)
+        return _build_api_error_result(last_error)
+
     api_key, model = get_gemini_config()
     if not api_key:
-        return _fallback_local_analysis(image_path, memo, reason="GEMINI_API_KEY not configured")
+        return _fallback_local_analysis(image_path, memo, reason="AI_API_KEY not configured")
 
     candidate_models = [model] + [m for m in FALLBACK_GEMINI_MODELS if m != model]
-    last_error: Exception | None = None
+    last_error = None
 
     for candidate in candidate_models:
         try:
@@ -448,6 +655,6 @@ def analyze_leaf_image(
             )
         except Exception as exc:
             last_error = exc
-            print(f"[Gemini API 호출 실패 ({candidate})]: {exc}")
+            logger.warning("Gemini API 호출 실패 (%s): %s", candidate, exc)
 
     return _build_api_error_result(last_error)

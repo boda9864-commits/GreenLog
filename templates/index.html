@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-1" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -64,13 +64,14 @@
     <!-- 숨겨진 실제 사진 업로드 input -->
     <input id="photo-file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
 
-    <!-- 모달 1: 시연용 사진 / 사진 선택 -->
+    <!-- 모달 1: 첨부 사진 확인 / 변경 -->
     <div id="photo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
       <div class="modal-card">
-        <p id="photo-modal-title" class="modal-title">시연용 사진</p>
-        <p class="modal-sub">예시 사진이 기록에 첨부되어 있어요. 직접 사진을 올릴 수도 있습니다.</p>
-        <img id="photo-modal-preview" class="demo-photo-img" src="/static/assets/log-1204-leaf.png" alt="첨부된 방울토마토 잎 사진" />
-        <button type="button" class="modal-secondary-btn" onclick="triggerFileUpload()">내 기기에서 다른 사진 선택</button>
+        <p id="photo-modal-title" class="modal-title">첨부한 작물 사진</p>
+        <p class="modal-sub">다른 사진으로 바꾸거나 첨부한 사진을 삭제할 수 있어요.</p>
+        <img id="photo-modal-preview" class="demo-photo-img" src="" alt="첨부된 작물 사진" />
+        <button type="button" class="modal-secondary-btn" onclick="triggerFileUpload()">다른 사진 선택</button>
+        <button type="button" class="modal-danger-btn" onclick="removeDraftPhoto()">첨부 사진 삭제</button>
         <button type="button" class="modal-primary-btn" onclick="confirmPhotoModal()">확인</button>
       </div>
     </div>
@@ -134,6 +135,10 @@
               <option value="조금">조금</option>
               <option value="흠뻑">흠뻑</option>
             </select>
+          </div>
+          <div class="field-group">
+            <span class="field-label">기타 관리 태그</span>
+            <div id="edit-log-care-tags" class="care-tags-wrap"></div>
           </div>
           <button type="submit" class="modal-primary-btn">수정 저장</button>
         </form>
@@ -251,14 +256,16 @@
       },
       draft: {
         logDate: {{ bootstrap.today_iso | tojson }},
-        memo: "아래쪽 잎 가장자리가 노랗게 변했어요. 흙이 아직 촉촉해서 오늘은 물을 주지 않았어요.",
+        memo: "",
         watered: false,
         wateringAmount: "적당히",
+        careTags: [],
         file: null,
-        previewUrl: "/static/assets/log-1204-leaf.png",
-        demoImagePath: "static/assets/log-1204-leaf.png",
+        previewUrl: "",
+        demoImagePath: "",
       },
       editingLogId: null,
+      editingLogCareTags: [],
       inspectionView: null,
       inspectTab: "action",
       homeTipTab: "watering",
@@ -269,6 +276,91 @@
     };
 
     const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+    const CARE_TAG_OPTIONS = [
+      { key: "영양제", label: "🧪 영양제" },
+      { key: "분갈이", label: "🪴 분갈이" },
+      { key: "순따기", label: "✂️ 순따기" },
+      { key: "수확", label: "🧺 수확" },
+    ];
+
+    function getCareTagLabel(tagKey) {
+      const found = CARE_TAG_OPTIONS.find((item) => item.key === tagKey);
+      return found ? found.label : tagKey;
+    }
+
+    function getCropPictogramSvg(cropName, size = 44) {
+      const name = String(cropName || "");
+      if (name.includes("토마토")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 18C32 13 35 9 39 8" stroke="#2D7A36" stroke-width="3" stroke-linecap="round"/>
+            <path d="M32 18C27 14 21 15 19 18C24 18 28 19 32 21C36 19 40 18 45 18C43 15 37 14 32 18Z" fill="#3B9343"/>
+            <circle cx="32" cy="37" r="18" fill="#E94B3C"/>
+            <ellipse cx="25" cy="30" rx="4.5" ry="2.5" transform="rotate(-25 25 30)" fill="#FF8C82" opacity="0.75"/>
+          </svg>
+        `;
+      }
+      if (name.includes("고추")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M39 10C39 14 37 17 35 19" stroke="#2D7A36" stroke-width="3.2" stroke-linecap="round"/>
+            <path d="M30 20C33 17 39 18 41 21C44 26 42 38 34 47C27 54 19 54 17 52C24 47 26 39 26 31C26 25 27 22 30 20Z" fill="#DC3B2E"/>
+            <path d="M30 20C33 17 38 18 40 20C38 22 34 23 30 20Z" fill="#3B9343"/>
+            <path d="M33 27C34 31 32 37 28 42" stroke="#FF8A7A" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+          </svg>
+        `;
+      }
+      if (name.includes("상추")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 52C20 52 14 43 16 33C17 27 21 23 26 22C28 16 36 16 38 22C43 23 47 27 48 33C50 43 44 52 32 52Z" fill="#5BB450"/>
+            <path d="M32 52C24 52 20 45 22 37C24 31 28 28 32 28C36 28 40 31 42 37C44 45 40 52 32 52Z" fill="#7ED06B"/>
+            <path d="M32 50V30" stroke="#45933B" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+      if (name.includes("바질") || name.includes("로즈마리") || name.includes("허브")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 52V28" stroke="#2D7A36" stroke-width="3" stroke-linecap="round"/>
+            <path d="M32 38C22 38 15 30 16 20C25 19 32 26 32 38Z" fill="#46A049"/>
+            <path d="M32 34C42 34 49 26 48 16C39 15 32 22 32 34Z" fill="#63BD60"/>
+            <path d="M32 28C28 21 29 14 34 11C38 15 38 22 32 28Z" fill="#3B8E40"/>
+          </svg>
+        `;
+      }
+      if (name.includes("딸기")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 16C26 14 21 16 19 19C24 19 28 20 32 22C36 20 40 19 45 19C43 16 38 14 32 16Z" fill="#3B9343"/>
+            <path d="M20 24C20 19 44 19 44 24C44 35 37 51 32 52C27 51 20 35 20 24Z" fill="#E83E4C"/>
+            <circle cx="27" cy="30" r="1.4" fill="#FFE082"/>
+            <circle cx="35" cy="29" r="1.4" fill="#FFE082"/>
+            <circle cx="31" cy="36" r="1.4" fill="#FFE082"/>
+            <circle cx="28" cy="42" r="1.4" fill="#FFE082"/>
+            <circle cx="36" cy="40" r="1.4" fill="#FFE082"/>
+          </svg>
+        `;
+      }
+      if (name.includes("다육") || name.includes("선인장") || name.includes("스투키")) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M22 41H42L39 54H25L22 41Z" fill="#C97A53"/>
+            <rect x="20" y="38" width="24" height="5" rx="2" fill="#D88B63"/>
+            <rect x="27" y="16" width="10" height="22" rx="5" fill="#4BA553"/>
+            <path d="M27 28H22C20.5 28 20 26.5 20 24V22" stroke="#4BA553" stroke-width="4" stroke-linecap="round"/>
+            <path d="M37 25H42C43.5 25 44 23.5 44 21V19" stroke="#4BA553" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M32 52V28" stroke="#2D7A36" stroke-width="3" stroke-linecap="round"/>
+          <path d="M32 38C20 38 14 28 16 16C28 15 35 24 32 38Z" fill="#46A049"/>
+          <path d="M32 33C42 33 48 25 47 15C38 15 32 22 32 33Z" fill="#68C164"/>
+        </svg>
+      `;
+    }
 
     function escapeHtml(text) {
       return String(text ?? "")
@@ -469,7 +561,12 @@
 
         <div class="crop-card">
           <div class="crop-hero-wrap">
-            <img class="crop-hero-img" src="${escapeHtml(my_crop.hero_image_url)}" alt="${escapeHtml(my_crop.crop_name)} 대표 사진" />
+            ${my_crop.hero_image_url
+              ? `<img class="crop-hero-img" src="${escapeHtml(my_crop.hero_image_url)}" alt="${escapeHtml(my_crop.crop_name)} 대표 사진" />`
+              : `<button type="button" class="crop-hero-empty" onclick="openEditCropModal()">
+                   <div class="crop-hero-pictogram">${getCropPictogramSvg(my_crop.crop_name, 46)}</div>
+                   <span class="crop-hero-add-hint">📷 대표 사진 추가하기</span>
+                 </button>`}
             <div class="crop-badge">
               <img src="/static/assets/icon-leaf-green.svg" alt="" width="15" height="15" />
               <span>내 작물 · ${escapeHtml(my_crop.growth_stage || "생장기")}</span>
@@ -499,7 +596,9 @@
           </div>
           ${recentLog ? `
             <button type="button" class="recent-log-card" onclick="navigateTo('journal')">
-              <img class="recent-thumb" src="${escapeHtml(recentLog.image_url)}" alt="${escapeHtml(recentLog.title)}" />
+              ${recentLog.image_url
+                ? `<img class="recent-thumb" src="${escapeHtml(recentLog.image_url)}" alt="${escapeHtml(recentLog.title)}" />`
+                : `<div class="recent-thumb-empty"><div class="thumb-pictogram-wrap">${getCropPictogramSvg(my_crop.crop_name, 34)}${recentLog.watered ? '<span class="thumb-water-mini">💧</span>' : ''}</div></div>`}
               <div class="recent-text">
                 <span class="recent-title">${escapeHtml(recentLog.title)}</span>
                 <span class="recent-sub">${escapeHtml(recentLog.short_date_label)} · ${escapeHtml(recentBadge)}</span>
@@ -551,15 +650,17 @@
         <div class="section-block">
           <div class="section-header">
             <span class="section-title">작물 사진</span>
-            <span class="section-link">1 / 3장</span>
+            <span class="section-link">${state.draft.previewUrl ? "1장 첨부됨" : "AI 점검 시 필수"}</span>
           </div>
           <div class="photo-row">
-            <button type="button" class="photo-preview-btn" onclick="openPhotoModal()" aria-label="첨부된 사진 확인">
-              <img class="photo-preview-img" src="${escapeHtml(state.draft.previewUrl)}" alt="첨부된 잎 사진" />
-            </button>
-            <button type="button" class="photo-add-btn" onclick="openPhotoModal()">
+            ${state.draft.previewUrl ? `
+              <button type="button" class="photo-preview-btn" onclick="openPhotoModal()" aria-label="첨부된 사진 확인">
+                <img class="photo-preview-img" src="${escapeHtml(state.draft.previewUrl)}" alt="첨부된 잎 사진" />
+              </button>
+            ` : ""}
+            <button type="button" class="photo-add-btn" onclick="triggerFileUpload()">
               <img src="/static/assets/icon-camera.svg" alt="" width="25" height="25" />
-              <span>사진 추가</span>
+              <span>${state.draft.previewUrl ? "사진 변경" : "사진 추가"}</span>
             </button>
           </div>
         </div>
@@ -602,6 +703,20 @@
             </div>
           ` : ""}
           ${wateringTipSummary ? `<p class="watering-hint-line">💡 ${escapeHtml(my_crop.crop_name)} 팁: ${escapeHtml(wateringTipSummary)}</p>` : ""}
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">기타 관리 태그</span>
+            <span class="section-link">복수 선택 가능</span>
+          </div>
+          <div class="care-tags-wrap">
+            ${CARE_TAG_OPTIONS.map((tag) => `
+              <button type="button" class="care-tag-chip ${state.draft.careTags.includes(tag.key) ? "active" : ""}" onclick="toggleDraftCareTag('${tag.key}')">
+                ${tag.label}
+              </button>
+            `).join("")}
+          </div>
         </div>
 
         <div class="section-block">
@@ -789,8 +904,12 @@
       const { my_crop, logs } = state.bootstrap;
       const wateredLogs = logs.filter((l) => Boolean(l.watered));
       const latestWatered = wateredLogs[0] || null;
-      const activeFilter = state.journalFilter === "watered" ? "watered" : "all";
-      const visibleLogs = activeFilter === "watered" ? wateredLogs : logs;
+      const activeFilter = state.journalFilter || "all";
+      const visibleLogs = activeFilter === "watered"
+        ? wateredLogs
+        : (activeFilter === "all"
+          ? logs
+          : logs.filter((l) => (l.care_tags || []).includes(activeFilter)));
 
       let wateringSummaryText = "아직 물 주기 기록이 없어요. 오늘 기록하기에서 물 준 날을 남겨보세요!";
       if (latestWatered) {
@@ -807,6 +926,9 @@
             const waterBadgeHtml = log.watered
               ? `<span class="watering-badge">💧 물 줌${log.watering_amount ? ` · ${escapeHtml(log.watering_amount)}` : ""}</span>`
               : "";
+            const careBadgesHtml = (log.care_tags || []).map((tag) => `
+              <span class="care-tag-badge">${escapeHtml(getCareTagLabel(tag))}</span>
+            `).join("");
             let badgeHtml = `<span class="status-badge none">점검하지 않음</span>`;
             if (log.inspection) {
               badgeHtml = `
@@ -827,14 +949,18 @@
                     <div style="display:flex;align-items:center;gap:6px;">
                       <span class="timeline-day">${log.day_number}일차</span>
                       <button type="button" class="timeline-edit-btn" onclick="openEditLogModal(${log.id})">수정</button>
+                      <button type="button" class="timeline-delete-btn" onclick="deleteJournalLog(${log.id})">삭제</button>
                     </div>
                   </div>
                   <div class="timeline-content-row">
-                    <img class="timeline-thumb" src="${escapeHtml(log.image_url)}" alt="${escapeHtml(log.date_label)} 사진" />
+                    ${log.image_url
+                      ? `<img class="timeline-thumb" src="${escapeHtml(log.image_url)}" alt="${escapeHtml(log.date_label)} 사진" />`
+                      : `<div class="timeline-thumb-empty"><div class="thumb-pictogram-wrap">${getCropPictogramSvg(my_crop.crop_name, 42)}${log.watered ? '<span class="thumb-water-mini">💧</span>' : ''}</div></div>`}
                     <div class="timeline-memo-col">
                       <p class="timeline-memo">${escapeHtml(log.memo)}</p>
                       <div class="timeline-badges-wrap">
                         ${waterBadgeHtml}
+                        ${careBadgesHtml}
                         ${badgeHtml}
                       </div>
                     </div>
@@ -845,10 +971,19 @@
           }).join("")
         : `
           <div class="care-tips-card" style="text-align:center;align-items:center;padding:20px 14px;">
-            <p class="page-sub">${activeFilter === "watered" ? "아직 물 준 날로 기록된 일지가 없어요." : "아직 성장 일지가 없어요."}</p>
+            <p class="page-sub">${activeFilter === "all" ? "아직 성장 일지가 없어요." : "해당 조건의 성장 일지가 없어요."}</p>
             <button type="button" class="secondary-action-btn" style="margin-bottom:0;" onclick="navigateTo('record')">오늘 기록하기</button>
           </div>
         `;
+
+      const tagFilterChipsHtml = CARE_TAG_OPTIONS.map((tag) => {
+        const count = logs.filter((l) => (l.care_tags || []).includes(tag.key)).length;
+        return `
+          <button type="button" class="journal-tag-chip ${activeFilter === tag.key ? "active" : ""}" onclick="switchJournalFilter('${tag.key}')">
+            ${tag.label} (${count})
+          </button>
+        `;
+      }).join("");
 
       return `
         <div class="page-intro">
@@ -859,7 +994,7 @@
 
         <div class="watering-summary-card">
           <div class="watering-summary-top">
-            <span class="watering-summary-title">💧 물 주기 기록 확인</span>
+            <span class="watering-summary-title">💧 물 주기 · 관리 기록 확인</span>
             <span class="watering-summary-count">총 ${wateredLogs.length}회 물 줌</span>
           </div>
           <p class="watering-summary-sub">${escapeHtml(wateringSummaryText)}</p>
@@ -870,6 +1005,9 @@
             <button type="button" class="journal-filter-btn ${activeFilter === "watered" ? "active" : ""}" onclick="switchJournalFilter('watered')">
               💧 물 준 날만 (${wateredLogs.length})
             </button>
+          </div>
+          <div class="journal-tag-filters" aria-label="관리 태그 필터">
+            ${tagFilterChipsHtml}
           </div>
         </div>
 
@@ -1404,6 +1542,7 @@
       const target = state.bootstrap.logs.find((l) => l.id === logId);
       if (!target) return;
       state.editingLogId = logId;
+      state.editingLogCareTags = [...(target.care_tags || [])];
       document.getElementById("edit-log-date").value = target.log_date;
       document.getElementById("edit-log-memo").value = target.memo;
       const wateredChk = document.getElementById("edit-log-watered");
@@ -1413,7 +1552,52 @@
         amountSel.value = target.watering_amount || "적당히";
         amountSel.disabled = !Boolean(target.watered);
       }
+      renderEditLogCareTags();
       document.getElementById("edit-log-modal").classList.remove("hidden");
+    }
+
+    function renderEditLogCareTags() {
+      const wrap = document.getElementById("edit-log-care-tags");
+      if (!wrap) return;
+      wrap.innerHTML = CARE_TAG_OPTIONS.map((tag) => `
+        <button type="button" class="care-tag-chip ${state.editingLogCareTags.includes(tag.key) ? "active" : ""}" onclick="toggleEditLogCareTag('${tag.key}')">
+          ${tag.label}
+        </button>
+      `).join("");
+    }
+
+    function toggleEditLogCareTag(tagKey) {
+      if (state.editingLogCareTags.includes(tagKey)) {
+        state.editingLogCareTags = state.editingLogCareTags.filter((t) => t !== tagKey);
+      } else {
+        state.editingLogCareTags = [...state.editingLogCareTags, tagKey];
+      }
+      renderEditLogCareTags();
+    }
+
+    function toggleDraftCareTag(tagKey) {
+      if (state.draft.careTags.includes(tagKey)) {
+        state.draft.careTags = state.draft.careTags.filter((t) => t !== tagKey);
+      } else {
+        state.draft.careTags = [...state.draft.careTags, tagKey];
+      }
+      render();
+    }
+
+    async function deleteJournalLog(logId) {
+      if (!window.confirm("이 성장 일지를 삭제할까요?")) return;
+      const activeId = state.bootstrap.my_crop?.id;
+      const res = await fetch(`/api/logs/${logId}${activeId ? `?crop_id=${activeId}` : ""}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.detail || "일지 삭제에 실패했습니다.");
+        return;
+      }
+      state.bootstrap = data.bootstrap;
+      render();
+      showToast("성장 일지가 삭제되었습니다.");
     }
 
     function toggleEditLogWatered(checked) {
@@ -1432,7 +1616,7 @@
     }
 
     function switchJournalFilter(filter) {
-      state.journalFilter = filter === "watered" ? "watered" : "all";
+      state.journalFilter = filter || "all";
       render();
     }
 
@@ -1595,6 +1779,7 @@
           memo,
           watered: isWatered,
           watering_amount: wateringAmount,
+          care_tags: state.editingLogCareTags || [],
         }),
       });
       if (res.ok) {
@@ -1617,8 +1802,23 @@
     }
 
     function openPhotoModal() {
+      if (!state.draft.previewUrl) {
+        triggerFileUpload();
+        return;
+      }
       document.getElementById("photo-modal-preview").src = state.draft.previewUrl;
       document.getElementById("photo-modal").classList.remove("hidden");
+    }
+
+    function removeDraftPhoto() {
+      state.draft.file = null;
+      state.draft.previewUrl = "";
+      state.draft.demoImagePath = "";
+      const fileInput = document.getElementById("photo-file-input");
+      if (fileInput) fileInput.value = "";
+      confirmPhotoModal();
+      if (state.screen === "record") render();
+      showToast("첨부된 사진이 삭제되었습니다.");
     }
 
     function confirmPhotoModal() {
@@ -1645,6 +1845,10 @@
     });
 
     async function submitForInspection() {
+      if (!state.draft.file && !state.draft.demoImagePath) {
+        showToast("AI 잎 점검을 하려면 먼저 작물 사진을 추가해 주세요.");
+        return;
+      }
       const btn = document.getElementById("inspect-submit-btn");
       const btnLabel = btn ? btn.querySelector("span") : null;
       const prevLabel = btnLabel ? btnLabel.textContent : "";
@@ -1652,7 +1856,7 @@
       if (btnLabel) btnLabel.textContent = "AI가 잎을 분석하고 있어요...";
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       try {
         const formData = new FormData();
@@ -1683,6 +1887,7 @@
           memo: data.memo,
           watered: state.draft.watered,
           wateringAmount: state.draft.watered ? (state.draft.wateringAmount || "적당히") : "",
+          careTags: [...state.draft.careTags],
           inspection: data.inspection,
         };
         state.inspectTab = "action";
@@ -1717,6 +1922,7 @@
         formData.append("memo", state.draft.memo);
         formData.append("watered", state.draft.watered ? "true" : "false");
         formData.append("watering_amount", state.draft.watered ? (state.draft.wateringAmount || "적당히") : "");
+        formData.append("care_tags", JSON.stringify(state.draft.careTags || []));
         formData.append("demo_image_path", state.draft.demoImagePath);
         if (state.draft.file) {
           formData.append("photo", state.draft.file);
@@ -1727,8 +1933,14 @@
         if (!res.ok) throw new Error(data.detail || "일지 저장에 실패했습니다.");
         state.bootstrap = data.bootstrap;
         const savedWatered = state.draft.watered;
+        const hasTags = (state.draft.careTags || []).length > 0;
         state.draft.watered = false;
-        showToast(savedWatered ? "물 주기와 기록이 성장 일지에 저장되었습니다." : "기록이 성장 일지에 저장되었습니다.");
+        state.draft.careTags = [];
+        state.draft.file = null;
+        state.draft.previewUrl = "";
+        state.draft.demoImagePath = "";
+        state.draft.memo = "";
+        showToast(savedWatered || hasTags ? "물 주기·관리 기록이 성장 일지에 저장되었습니다." : "기록이 성장 일지에 저장되었습니다.");
         navigateTo("journal");
       } catch (err) {
         showToast(err.message);
@@ -1761,6 +1973,7 @@
             memo: view.memo,
             watered: Boolean(view.watered),
             watering_amount: view.watered ? (view.wateringAmount || "적당히") : "",
+            care_tags: view.careTags || [],
             inspection: isApiError ? null : view.inspection,
           }),
         });
@@ -1770,6 +1983,11 @@
         view.saved = true;
         view.logId = data.log_id;
         state.draft.watered = false;
+        state.draft.careTags = [];
+        state.draft.file = null;
+        state.draft.previewUrl = "";
+        state.draft.demoImagePath = "";
+        state.draft.memo = "";
         showToast(isApiError
           ? "AI 점검 없이 사진과 메모만 성장 일지에 저장되었습니다."
           : "성장 일지와 AI 점검 결과가 DB에 저장되었습니다.");

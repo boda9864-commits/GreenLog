@@ -7,12 +7,12 @@ import json
 from pathlib import Path
 import sqlite3
 
-from db import DEFAULT_CROPS, hash_password
+from db import DATA_DIR, DEFAULT_CROPS, hash_password
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "greenlog.db"
+DB_PATH = DATA_DIR / "greenlog.db"
 SCHEMA_PATH = BASE_DIR / "schema.sql"
-UPLOADS_DIR = BASE_DIR / "uploads"
+UPLOADS_DIR = DATA_DIR / "uploads"
 
 
 def seed_sample_data(conn: sqlite3.Connection) -> None:
@@ -230,8 +230,9 @@ def seed_sample_data(conn: sqlite3.Connection) -> None:
     )
 
 
-def init_database(reset: bool = False) -> None:
-    UPLOADS_DIR.mkdir(exist_ok=True)
+def init_database(reset: bool = False, seed_demo: bool = True) -> None:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
 
@@ -240,7 +241,8 @@ def init_database(reset: bool = False) -> None:
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.executescript(schema_sql)
-        seed_sample_data(conn)
+        if seed_demo:
+            seed_sample_data(conn)
         conn.commit()
 
     print(f"DB 초기화 완료: {DB_PATH}")
