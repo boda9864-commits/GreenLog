@@ -2,6 +2,7 @@
 
 import asyncio
 from pathlib import Path
+import shutil
 from typing import Any, Literal
 import uuid
 
@@ -68,6 +69,30 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 @app.on_event("startup")
 def on_startup() -> None:
+    if not is_postgres_enabled() and DATA_DIR != BASE_DIR:
+        seed_db = BASE_DIR / "greenlog.db"
+        should_seed = not DB_PATH.exists()
+        if not should_seed and DB_PATH.exists():
+            try:
+                import sqlite3
+                with sqlite3.connect(DB_PATH) as tmp_conn:
+                    cnt = tmp_conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                    if cnt == 0:
+                        should_seed = True
+            except Exception:
+                should_seed = True
+        if should_seed and seed_db.exists():
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(seed_db, DB_PATH)
+        seed_uploads = BASE_DIR / "uploads"
+        if seed_uploads.exists():
+            UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+            for item in seed_uploads.iterdir():
+                if item.is_file() and item.name != ".gitkeep":
+                    dest = UPLOADS_DIR / item.name
+                    if not dest.exists():
+                        shutil.copy2(item, dest)
+
     if is_postgres_enabled() or not DB_PATH.exists():
         init_database(seed_demo=False)
     ensure_auth_schema()
