@@ -2101,6 +2101,23 @@ def get_user_public_profile(target_user_id: int, viewer_user_id: int) -> dict[st
                     }
                 )
 
+        market_rows = conn.execute(
+            """
+            SELECT id, title, content, price, market_status, image_path, created_at
+            FROM community_posts
+            WHERE user_id = ? AND board_key = 'market' AND market_status != '거래완료'
+            ORDER BY created_at DESC, id DESC
+            LIMIT 50
+            """,
+            (target_user_id,),
+        ).fetchall()
+        market_posts: list[dict[str, Any]] = []
+        for mrow in market_rows:
+            mitem = dict(mrow)
+            mitem["image_url"] = _normalize_asset_url(mitem.get("image_path"))
+            mitem["time_label"] = _format_relative_time(mitem["created_at"])
+            market_posts.append(mitem)
+
     return {
         "user": {
             "id": int(u["id"]),
@@ -2114,4 +2131,5 @@ def get_user_public_profile(target_user_id: int, viewer_user_id: int) -> dict[st
         "journal_hidden": journal_hidden,
         "crops": crops,
         "logs": logs,
+        "market_posts": market_posts,
     }

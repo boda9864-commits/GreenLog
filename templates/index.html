@@ -2821,15 +2821,80 @@
       const u = data.user;
       const crops = data.crops || [];
       const allLogs = data.logs || [];
+      const marketPosts = data.market_posts || [];
       const filter = state.viewedProfileFilter || { cropId: "all", month: "all" };
 
       const avatarHtml = u.avatar_url
         ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
         : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
 
+      const isMarketTab = filter.cropId === "market";
       let journalSectionHtml = "";
-      if (data.journal_hidden) {
+
+      const cropOptionsHtml = [
+        `<option value="all" ${filter.cropId === "all" ? "selected" : ""}>전체 식물 (${crops.length})</option>`,
+        ...crops.map((c) => {
+          const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
+          return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
+        }),
+        `<option value="market" ${isMarketTab ? "selected" : ""}>판매중인 식물 (${marketPosts.length})</option>`,
+      ].join("");
+
+      if (isMarketTab) {
+        const marketListHtml = marketPosts.length === 0
+          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">현재 판매중인 식물이 없어요.</p>`
+          : `<div style="display:flex;flex-direction:column;gap:8px;">
+              ${marketPosts.map((mp) => {
+                const status = mp.market_status || "판매중";
+                const priceLabel = status === "나눔" || mp.price === 0
+                  ? "무료 나눔"
+                  : (mp.price !== null && mp.price !== undefined
+                      ? `${Number(mp.price).toLocaleString()}원`
+                      : "가격 협의");
+                return `
+                  <div class="user-profile-log-item">
+                    <div class="market-meta-row" style="justify-content:space-between;">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="market-status-badge">${escapeHtml(status)}</span>
+                        <span class="market-price-text" style="font-size:14px;">${escapeHtml(priceLabel)}</span>
+                      </div>
+                      <span style="font-size:11px;color:var(--text-muted);">${escapeHtml(mp.time_label)}</span>
+                    </div>
+                    <strong style="font-size:13px;color:var(--text-main);">${escapeHtml(mp.title)}</strong>
+                    ${mp.image_url ? `<img class="user-profile-log-img" src="${escapeHtml(mp.image_url)}" alt="${escapeHtml(mp.title)} 사진" />` : ""}
+                    <div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(mp.content)}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>`;
+
         journalSectionHtml = `
+          <div style="display:flex;gap:8px;">
+            <div class="field-group" style="flex:1.2;min-width:0;">
+              <label class="field-label" for="profile-crop-filter">식물 선택</label>
+              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
+                ${cropOptionsHtml}
+              </select>
+            </div>
+            <div class="field-group" style="flex:1;min-width:0;">
+              <label class="field-label" for="profile-month-filter">월 필터</label>
+              <select id="profile-month-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" disabled>
+                <option value="all">장터 판매글</option>
+              </select>
+            </div>
+          </div>
+          ${marketListHtml}
+        `;
+      } else if (data.journal_hidden) {
+        journalSectionHtml = `
+          <div style="display:flex;gap:8px;">
+            <div class="field-group" style="flex:1.2;min-width:0;">
+              <label class="field-label" for="profile-crop-filter">식물 선택</label>
+              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
+                ${cropOptionsHtml}
+              </select>
+            </div>
+          </div>
           <div class="user-profile-privacy-box">
             🔒 <strong>비공개 설정된 일지입니다</strong><br />
             이 재배자가 성장 일지를 비공개로 설정해 열람할 수 없어요.
@@ -2846,14 +2911,6 @@
         const filteredLogs = filter.month === "all"
           ? cropScopedLogs
           : cropScopedLogs.filter((l) => (l.log_date || "").startsWith(filter.month));
-
-        const cropOptionsHtml = [
-          `<option value="all" ${filter.cropId === "all" ? "selected" : ""}>전체 식물 (${crops.length})</option>`,
-          ...crops.map((c) => {
-            const label = c.nickname && c.nickname !== c.crop_name ? `${c.crop_name} (${c.nickname})` : c.crop_name;
-            return `<option value="${c.id}" ${filter.cropId === String(c.id) ? "selected" : ""}>${escapeHtml(label)}</option>`;
-          }),
-        ].join("");
 
         const monthOptionsHtml = [
           `<option value="all" ${filter.month === "all" ? "selected" : ""}>전체 월</option>`,
