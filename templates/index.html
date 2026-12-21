@@ -510,19 +510,95 @@
     }
 
     function openLatestInspection() {
-      const latest = state.bootstrap.latest_inspected_log;
-      if (!latest) {
-        navigateTo("record");
-        return;
-      }
-      state.inspectionView = {
-        saved: true,
-        logId: latest.id,
-        dateShortLabel: latest.short_date_label,
-        imageUrl: latest.image_url,
-        inspection: latest.inspection,
+      state.inspectionView = null;
+      state.standaloneInspect = {
+        cropName: state.bootstrap.my_crop?.crop_name || "방울토마토",
+        memo: "",
+        imageUrl: "",
+        file: null,
       };
       navigateTo("inspect");
+    }
+
+    function resetStandaloneInspect() {
+      state.inspectionView = null;
+      state.standaloneInspect = {
+        cropName: state.bootstrap.my_crop?.crop_name || "방울토마토",
+        memo: "",
+        imageUrl: "",
+        file: null,
+      };
+      render();
+      document.getElementById("screen-body").scrollTop = 0;
+    }
+
+    function setStandaloneCrop(name) {
+      if (!state.standaloneInspect) state.standaloneInspect = { cropName: name, memo: "", imageUrl: "", file: null };
+      state.standaloneInspect.cropName = name;
+      const input = document.getElementById("standalone-crop-input");
+      if (input) input.value = name;
+      render();
+    }
+
+    function onStandalonePhotoChange(input) {
+      const file = input && input.files ? input.files[0] : null;
+      if (!state.standaloneInspect) state.standaloneInspect = { cropName: "방울토마토", memo: "", imageUrl: "", file: null };
+      state.standaloneInspect.file = file || null;
+      state.standaloneInspect.imageUrl = file ? URL.createObjectURL(file) : "";
+      render();
+    }
+
+    async function runStandaloneInspect() {
+      const s = state.standaloneInspect || {};
+      const cropInput = document.getElementById("standalone-crop-input");
+      const memoInput = document.getElementById("standalone-memo-input");
+      const cropName = (cropInput ? cropInput.value : s.cropName || "방울토마토").trim() || "방울토마토";
+      const memo = (memoInput ? memoInput.value : s.memo || "").trim();
+      s.cropName = cropName;
+      s.memo = memo;
+
+      if (!s.file) {
+        showToast("점검할 잎 사진을 먼저 선택해 주세요.");
+        return;
+      }
+
+      const btn = document.getElementById("standalone-inspect-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>AI 점검 분석 중...</span>';
+      }
+
+      const formData = new FormData();
+      formData.append("crop_name", cropName);
+      formData.append("memo", memo);
+      formData.append("photo", s.file);
+
+      try {
+        const res = await fetch("/api/inspect", { method: "POST", body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.inspection) {
+          showToast(data.detail || "AI 점검에 실패했습니다.");
+          return;
+        }
+        state.inspectionView = {
+          standalone: true,
+          saved: false,
+          logId: null,
+          dateShortLabel: "바로 점검",
+          imageUrl: data.image_url,
+          inspection: data.inspection,
+          cropName,
+        };
+        render();
+        document.getElementById("screen-body").scrollTop = 0;
+      } catch (err) {
+        showToast("AI 점검 요청 중 오류가 발생했습니다.");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<img src="/static/assets/icon-scan-white.svg" alt="" width="19" height="19" /><span>AI 점검 시작하기</span>';
+        }
+      }
     }
 
     function openLogInspection(logId) {
@@ -569,14 +645,30 @@
           <span class="step-indicator">1 / 2</span>
         `;
       } else if (state.screen === "inspect") {
-        const backTarget = state.inspectionView && !state.inspectionView.saved ? "record" : "journal";
-        topBar.innerHTML = `
-          <button type="button" class="back-btn" aria-label="뒤로 가기" onclick="navigateTo('${backTarget}')">
-            <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
-          </button>
-          <span class="header-center-title">AI 점검 결과</span>
-          <span class="step-indicator">2 / 2</span>
-        `;
+        const view = state.inspectionView;
+        if (!view) {
+          topBar.innerHTML = `
+            <span class="brand-title">AI 잎 점검</span>
+            <span class="header-pill header-pill-green">바로 점검</span>
+          `;
+        } else if (view.standalone) {
+          topBar.innerHTML = `
+            <button type="button" class="back-btn" aria-label="뒤로 가기" onclick="resetStandaloneInspect()">
+              <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
+            </button>
+            <span class="header-center-title">AI 점검 결과</span>
+            <span class="header-pill header-pill-green">일지 미저장</span>
+          `;
+        } else {
+          const backTarget = !view.saved ? "record" : "journal";
+          topBar.innerHTML = `
+            <button type="button" class="back-btn" aria-label="뒤로 가기" onclick="navigateTo('${backTarget}')">
+              <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
+            </button>
+            <span class="header-center-title">AI 점검 결과</span>
+            <span class="step-indicator">2 / 2</span>
+          `;
+        }
       } else if (state.screen === "journal") {
         const cropLabel = state.bootstrap.my_crop?.crop_name;
         topBar.innerHTML = `
@@ -908,7 +1000,62 @@
     function renderInspectScreen() {
       const view = state.inspectionView;
       if (!view || !view.inspection) {
-        return `<p class="page-sub">점검할 기록을 먼저 등록해 주세요.</p>`;
+        const s = state.standaloneInspect || {
+          cropName: state.bootstrap.my_crop?.crop_name || "방울토마토",
+          memo: "",
+          imageUrl: "",
+          file: null,
+        };
+        const presetNames = ["방울토마토", "상추", "고추", "바질", "딸기"];
+        if (state.bootstrap.my_crop?.crop_name && !presetNames.includes(state.bootstrap.my_crop.crop_name)) {
+          presetNames.unshift(state.bootstrap.my_crop.crop_name);
+        }
+        const chipsHtml = presetNames.map((name) => `
+          <button type="button" class="preset-chip ${s.cropName === name ? "active" : ""}" onclick="setStandaloneCrop('${escapeHtml(name)}')">${escapeHtml(name)}</button>
+        `).join("");
+
+        return `
+          <div class="page-intro">
+            <span class="eyebrow">일지에 남기지 않고 바로 확인</span>
+            <h1 class="page-heading">AI 잎 상태 점검</h1>
+            <p class="page-sub">식물 잎 사진을 올리면 일지에 저장하지 않고 AI가 바로 상태를 점검해 드려요.</p>
+          </div>
+
+          <div class="form-card">
+            <div class="field-group">
+              <span class="field-label">식물 종류</span>
+              <div class="preset-chips-wrap">${chipsHtml}</div>
+              <input id="standalone-crop-input" class="field-input" style="margin-top:8px;" type="text" value="${escapeHtml(s.cropName || "")}" placeholder="식물 이름 직접 입력 (예: 몬스테라)" oninput="if(state.standaloneInspect) state.standaloneInspect.cropName = this.value" />
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">잎 사진 올리기</span>
+              <label class="photo-upload-card" style="cursor:pointer;">
+                <input id="standalone-inspect-photo" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="onStandalonePhotoChange(this)" />
+                ${s.imageUrl ? `
+                  <img class="photo-preview" src="${escapeHtml(s.imageUrl)}" alt="점검할 잎 사진 미리보기" />
+                ` : `
+                  <div class="photo-empty">
+                    <img src="/static/assets/icon-camera.svg" alt="" width="28" height="28" />
+                    <span>눌러서 잎 사진 선택 또는 촬영</span>
+                  </div>
+                `}
+              </label>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="standalone-memo-input">궁금한 증상 (선택)</label>
+              <input id="standalone-memo-input" class="field-input" type="text" value="${escapeHtml(s.memo || "")}" placeholder="예: 잎 끝이 노랗게 변했어요" oninput="if(state.standaloneInspect) state.standaloneInspect.memo = this.value" />
+            </div>
+          </div>
+
+          <div class="record-action-stack">
+            <button id="standalone-inspect-btn" type="button" class="primary-btn tall" onclick="runStandaloneInspect()">
+              <img src="/static/assets/icon-scan-white.svg" alt="" width="19" height="19" />
+              <span>AI 점검 시작하기</span>
+            </button>
+          </div>
+        `;
       }
       const insp = view.inspection;
       const status = insp.status || "caution";
@@ -1051,10 +1198,17 @@
 
         <div class="spacer-push">
           ${retryButtonHtml}
-          <button id="save-journal-btn" type="button" class="primary-btn tall" onclick="confirmSaveToJournal()">
-            <img src="/static/assets/icon-check.svg" alt="" width="19" height="19" />
-            <span>${ctaLabel}</span>
-          </button>
+          ${view.standalone ? `
+            <button type="button" class="primary-btn tall" onclick="resetStandaloneInspect()">
+              <img src="/static/assets/icon-scan-white.svg" alt="" width="19" height="19" />
+              <span>다른 사진 다시 점검하기</span>
+            </button>
+          ` : `
+            <button id="save-journal-btn" type="button" class="primary-btn tall" onclick="confirmSaveToJournal()">
+              <img src="/static/assets/icon-check.svg" alt="" width="19" height="19" />
+              <span>${ctaLabel}</span>
+            </button>
+          `}
         </div>
       `;
     }
