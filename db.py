@@ -365,6 +365,131 @@ DEFAULT_FALLBACK_TIPS: dict[str, Any] = {
 }
 
 
+DEFAULT_FAILURE_CASES: dict[str, list[dict[str, Any]]] = {
+    "방울토마토": [
+        {
+            "rank": 3,
+            "title": "꽃이 피고 그냥 떨어져요 (낙화)",
+            "cause": "실내 통풍·수분 부족 또는 질소 비료 과다",
+            "tip": "꽃이 피면 손가락으로 꽃대를 가볍게 톡톡 흔들어 인공수분을 도와주세요.",
+        },
+        {
+            "rank": 2,
+            "title": "열매 밑부분이 까맣게 썩어요 (배꼽썩음병)",
+            "cause": "건조·과습 반복으로 칼슘 흡수가 막힘",
+            "tip": "흙을 일정하게 촉촉히 유지하고 열매 맺힐 때 칼슘 영양제를 보충해 주세요.",
+        },
+        {
+            "rank": 1,
+            "title": "줄기만 길쭉하고 열매가 안 열려요 (웃자람·과습)",
+            "cause": "햇빛 부족과 잦은 물주기로 뿌리가 약해짐",
+            "tip": "하루 6시간 이상 햇빛을 보여주고 겉흙이 마른 뒤 물을 주세요.",
+        },
+    ],
+    "상추": [
+        {
+            "rank": 3,
+            "title": "잎 끝이 갈색으로 타들어가요 (팁번 현상)",
+            "cause": "환기 부족과 급격한 수분 변화로 칼슘 이동이 멈춤",
+            "tip": "통풍을 자주 시키고 한낮 직사광선과 급격한 건조를 피해 주세요.",
+        },
+        {
+            "rank": 2,
+            "title": "갑자기 키만 쑥 크고 잎이 써져요 (추대)",
+            "cause": "높은 온도와 긴 낮 시간으로 꽃대가 올라옴",
+            "tip": "25도 이상 고온을 피하고 서늘하고 바람이 잘 통하는 곳에 두세요.",
+        },
+        {
+            "rank": 1,
+            "title": "줄기 밑둥이 물러지며 쓰러져요 (과습·무름병)",
+            "cause": "물빠짐 불량 또는 잎 사이 물 고임으로 뿌리 부패",
+            "tip": "물은 잎이 아닌 흙에만 주고 배수 구멍과 마사토 배수를 확보하세요.",
+        },
+    ],
+    "고추": [
+        {
+            "rank": 3,
+            "title": "잎 뒷면에 진딧물·응애가 생겨 말려요",
+            "cause": "건조하고 통풍이 안 되는 실내 환경",
+            "tip": "잎 뒷면을 수시로 확인하고 분무·환기로 건조함을 줄여주세요.",
+        },
+        {
+            "rank": 2,
+            "title": "열매에 갈색 둥근 반점이 번져요 (탄저·배꼽썩음)",
+            "cause": "물 튈 때 포자 전염 또는 수분 불균형",
+            "tip": "잎에 물이 튀지 않게 흙에만 물을 주고 상한 열매는 바로 떼어내세요.",
+        },
+        {
+            "rank": 1,
+            "title": "꽃이 안 피거나 잎이 우수수 떨어져요 (과습·일조 부족)",
+            "cause": "잦은 물주기로 뿌리 호흡 저하 및 햇빛 부족",
+            "tip": "겉흙이 충분히 마른 뒤 물을 주고 하루 6시간 이상 햇빛을 확보하세요.",
+        },
+    ],
+    "바질": [
+        {
+            "rank": 3,
+            "title": "꽃대가 올라오며 잎이 작고 질겨져요",
+            "cause": "개화기로 넘어가며 영양이 꽃으로 쏠림",
+            "tip": "꽃대가 보이면 바로 순지르기(적심)로 잘라 새 곁순을 유도하세요.",
+        },
+        {
+            "rank": 2,
+            "title": "잎이 검게 변하며 축 처져요 (저온·냉해)",
+            "cause": "10도 이하 찬 바람이나 에어컨 직풍 노출",
+            "tip": "실내 18~25도를 유지하고 야간 창가 냉기를 피해 주세요.",
+        },
+        {
+            "rank": 1,
+            "title": "줄기 아래부터 검게 썩으며 시들어요 (과습)",
+            "cause": "배수 불량과 잦은 물주기로 뿌리가 숨을 못 쉼",
+            "tip": "겉흙이 바짝 마른 걸 확인한 뒤 물을 주고 화분 받침 물은 바로 비워주세요.",
+        },
+    ],
+    "딸기": [
+        {
+            "rank": 3,
+            "title": "꽃은 피는데 열매가 찌그러지거나 안 커요",
+            "cause": "실내에 벌·바람이 없어 수정이 고르게 안 됨",
+            "tip": "부드러운 붓이나 면봉으로 꽃 수술을 살살 문질러 인공수분해 주세요.",
+        },
+        {
+            "rank": 2,
+            "title": "열매와 잎에 회색 곰팡이가 피어요 (잿빛곰팡이병)",
+            "cause": "과습·통풍 부족 환경에서 열매가 젖은 흙에 닿음",
+            "tip": "열매 아래 짚·깔개를 두어 흙 접촉을 막고 자주 환기하세요.",
+        },
+        {
+            "rank": 1,
+            "title": "새잎이 검게 마르며 포기 전체가 시들어요 (과습·뿌리썩음)",
+            "cause": "줄기 중심(관부)이 깊게 묻히거나 물이 고임",
+            "tip": "관부가 흙 위로 살짝 나오게 심고 겉흙이 마른 뒤 물을 주세요.",
+        },
+    ],
+}
+
+DEFAULT_FALLBACK_FAILURES: list[dict[str, Any]] = [
+    {
+        "rank": 3,
+        "title": "새잎이 작고 줄기가 가늘게 웃자라요",
+        "cause": "햇빛 부족과 통풍 정체",
+        "tip": "밝은 창가로 옮기고 하루 1~2회 창문을 열어 공기를 순환시켜 주세요.",
+    },
+    {
+        "rank": 2,
+        "title": "잎 끝이 갈색으로 마르거나 말려요",
+        "cause": "실내 건조 또는 비료 과다",
+        "tip": "물주기 간격을 일정하게 유지하고 영양제는 권장량의 절반만 주세요.",
+    },
+    {
+        "rank": 1,
+        "title": "잎이 누렇게 처지며 뿌리가 썩어요 (과습)",
+        "cause": "겉흙이 마르기 전에 반복해서 물을 줌",
+        "tip": "손가락 한 마디 깊이가 보송하게 마른 뒤 배수구로 물이 흐를 때까지 주세요.",
+    },
+]
+
+
 def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]:
     """작물명과 현재 생장 단계에 맞는 물 주기·화분갈이·사육 팁을 반환합니다."""
     clean_name = (crop_name or "").strip()
@@ -379,9 +504,11 @@ def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]
 
     if resolved_key and resolved_key in DEFAULT_CARE_TIPS:
         base = DEFAULT_CARE_TIPS[resolved_key]
+        failures = DEFAULT_FAILURE_CASES.get(resolved_key, DEFAULT_FALLBACK_FAILURES)
         is_fallback = False
     else:
         base = DEFAULT_FALLBACK_TIPS
+        failures = DEFAULT_FALLBACK_FAILURES
         is_fallback = True
 
     stage_text = (growth_stage or "").strip()
@@ -402,6 +529,7 @@ def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]
         "watering": base["watering"],
         "repotting": base["repotting"],
         "growing": base["growing"],
+        "failures": failures,
     }
 
 

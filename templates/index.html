@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-5" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-6" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -705,6 +705,25 @@
             ${careTips.stage_note ? `
               <div class="care-tip-stage-note">${escapeHtml(careTips.stage_note)}</div>
             ` : ""}
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <span class="section-title">${escapeHtml(my_crop.crop_name)} 실패 사례</span>
+            <span class="section-link">3위 → 1위</span>
+          </div>
+          <div class="failure-cases-card">
+            ${(careTips.failures || []).map((f) => `
+              <div class="failure-case-item rank-${f.rank}">
+                <div class="failure-case-head">
+                  <span class="failure-rank-badge">${f.rank}위</span>
+                  <span class="failure-case-title">${escapeHtml(f.title)}</span>
+                </div>
+                <div class="failure-case-cause">원인 · ${escapeHtml(f.cause)}</div>
+                <div class="failure-case-tip">예방 · ${escapeHtml(f.tip)}</div>
+              </div>
+            `).join("")}
           </div>
         </div>
       `;
