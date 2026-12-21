@@ -995,6 +995,62 @@ def update_user_password(email: str, new_password: str) -> bool:
     return True
 
 
+def ensure_demo_user() -> dict[str, Any]:
+    """체험 계정(김그린 / green@example.com)이 없으면 생성하고 기본 작물·일지를 채워 반환합니다."""
+    existing = authenticate_user("green@example.com", "1234")
+    if existing is not None:
+        return existing
+
+    if not user_exists_by_email("green@example.com"):
+        user_id = create_user(
+            nickname="김그린",
+            email="green@example.com",
+            password="1234",
+            region="익산시",
+            email_verified=1,
+        )
+        update_user_profile(
+            user_id=user_id,
+            nickname="김그린",
+            region="익산시",
+            bio="베란다에서 방울토마토를 키우고 있어요!",
+            is_public=True,
+        )
+        started = (date.today() - timedelta(days=24)).isoformat()
+        uc_id = add_user_crop(
+            user_id=user_id,
+            crop_name="방울토마토",
+            nickname="방울토마토",
+            location="베란다",
+            started_at=started,
+            growth_stage="본잎 생장기",
+        )
+        save_growth_log_with_inspection(
+            user_crop_id=uc_id,
+            log_date=(date.today() - timedelta(days=14)).isoformat(),
+            image_path="",
+            memo="떡잎이 예쁘게 올라왔어요.",
+            inspection=None,
+            watered=True,
+            watering_amount="조금",
+        )
+        save_growth_log_with_inspection(
+            user_crop_id=uc_id,
+            log_date=date.today().isoformat(),
+            image_path="",
+            memo="본잎이 무럭무럭 자라고 있어요!",
+            inspection=None,
+            watered=True,
+            watering_amount="적당히",
+        )
+    else:
+        update_user_password("green@example.com", "1234")
+
+    user = authenticate_user("green@example.com", "1234")
+    assert user is not None
+    return user
+
+
 def create_user(
     nickname: str,
     email: str,

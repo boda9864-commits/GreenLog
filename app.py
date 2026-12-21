@@ -28,6 +28,7 @@ from db import (
     delete_session,
     delete_user_crop,
     ensure_auth_schema,
+    ensure_demo_user,
     format_short_month_day,
     get_app_bootstrap,
     get_messages_between,
@@ -340,9 +341,10 @@ def api_login(payload: LoginPayload) -> JSONResponse:
 @app.post("/api/auth/demo")
 def api_demo_login() -> JSONResponse:
     """체험 계정(김그린)으로 빠르게 로그인합니다."""
-    user = authenticate_user("green@example.com", "1234")
-    if user is None:
-        raise HTTPException(status_code=404, detail="체험 계정을 찾을 수 없습니다.")
+    user = ensure_demo_user()
+    token = create_session(user["id"])
+    response = JSONResponse({"bootstrap": get_app_bootstrap(user["id"])})
+    return _attach_session_cookie(response, token)
     token = create_session(user["id"])
     response = JSONResponse({"bootstrap": get_app_bootstrap(user["id"])})
     return _attach_session_cookie(response, token)
