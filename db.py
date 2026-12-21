@@ -1264,8 +1264,13 @@ def list_recommended_growers(
     ).fetchall()
 
     growers = []
+    seen_user_ids: set[int] = set()
     for row in rows:
         item = dict(row)
+        uid = int(item["user_id"])
+        if uid in seen_user_ids:
+            continue
+        seen_user_ids.add(uid)
         item["days_elapsed"] = compute_days_elapsed(item["started_at"])
         item["avatar_url"] = _normalize_asset_url(item["avatar_path"])
         growers.append(item)
