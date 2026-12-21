@@ -503,10 +503,83 @@
       });
     }
 
+    let communityPollTimer = null;
+    let communityRefreshing = false;
+
+    function getCommunityFingerprint(bootstrap) {
+      const posts = bootstrap?.posts || [];
+      const growers = bootstrap?.growers || [];
+      const postsKey = posts.map((p) => {
+        const cIds = (p.comments || []).map((c) => c.id).join(",");
+        return `${p.id}:${p.likes_count}:${p.comments_count}:${p.market_status || ""}:${cIds}`;
+      }).join("|");
+      return `${bootstrap?.active_board || ""}::${growers.length}::${postsKey}`;
+    }
+
+    async function refreshCommunityFeed() {
+      if (!state.bootstrap?.authenticated || state.screen !== "community" || document.hidden || communityRefreshing) {
+        return;
+      }
+      const boardKey = state.communityBoard || "foliage";
+      const params = new URLSearchParams();
+      params.set("board", boardKey);
+      if (state.bootstrap.my_crop?.id) {
+        params.set("crop_id", String(state.bootstrap.my_crop.id));
+      }
+      communityRefreshing = true;
+      try {
+        const res = await fetch(`/api/bootstrap?${params.toString()}`);
+        if (!res.ok) return;
+        const next = await res.json();
+        if (state.screen !== "community" || (state.communityBoard || "foliage") !== boardKey) {
+          return;
+        }
+        if (getCommunityFingerprint(next) === getCommunityFingerprint(state.bootstrap)) {
+          return;
+        }
+        const activeEl = document.activeElement;
+        const activeId = activeEl && activeEl.id && activeEl.id.startsWith("comment-input-") ? activeEl.id : null;
+        const activeVal = activeId ? activeEl.value : "";
+        const scrollTop = document.getElementById("screen-body")?.scrollTop || 0;
+
+        state.bootstrap = next;
+        render();
+
+        const bodyEl = document.getElementById("screen-body");
+        if (bodyEl) bodyEl.scrollTop = scrollTop;
+        if (activeId) {
+          const restored = document.getElementById(activeId);
+          if (restored) {
+            restored.value = activeVal;
+            restored.focus();
+          }
+        }
+      } catch (err) {
+        // Ignore transient network errors during background polling
+      } finally {
+        communityRefreshing = false;
+      }
+    }
+
+    function syncCommunityPolling() {
+      if (state.screen === "community" && state.bootstrap?.authenticated) {
+        if (!communityPollTimer) {
+          communityPollTimer = setInterval(refreshCommunityFeed, 4000);
+        }
+      } else if (communityPollTimer) {
+        clearInterval(communityPollTimer);
+        communityPollTimer = null;
+      }
+    }
+
     function navigateTo(screen) {
       state.screen = screen;
       render();
       document.getElementById("screen-body").scrollTop = 0;
+      syncCommunityPolling();
+      if (screen === "community") {
+        refreshCommunityFeed();
+      }
     }
 
     function openLatestInspection() {
