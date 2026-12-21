@@ -711,13 +711,11 @@
         <div class="section-block">
           <div class="section-header">
             <span class="section-title">${escapeHtml(my_crop.crop_name)} 실패 사례</span>
-            <span class="section-link">3위 → 1위</span>
           </div>
           <div class="failure-cases-card">
             ${(careTips.failures || []).map((f) => `
-              <div class="failure-case-item rank-${f.rank}">
+              <div class="failure-case-item">
                 <div class="failure-case-head">
-                  <span class="failure-rank-badge">${f.rank}위</span>
                   <span class="failure-case-title">${escapeHtml(f.title)}</span>
                 </div>
                 <div class="failure-case-cause">원인 · ${escapeHtml(f.cause)}</div>
