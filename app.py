@@ -252,7 +252,7 @@ def api_bootstrap(
 
 def _is_valid_email(email: str) -> bool:
     clean = email.strip().lower()
-    return "@" in clean and "." in clean.split("@", 1)[-1]
+    return len(clean) >= 2 and " " not in clean
 
 
 @app.post("/api/auth/send-code")

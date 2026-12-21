@@ -1614,13 +1614,13 @@
         : "";
 
       const heading = isLogin
-        ? "다시 오셨네요!"
+        ? "환영합니다!"
         : (isSignup ? "그린로그 시작하기" : "비밀번호 찾기");
       const sub = isLogin
         ? "내 작물의 성장 일지를 이어서 기록해 보세요."
         : (isSignup
-          ? "이메일 인증 후 나만의 방울토마토 일지를 시작해요."
-          : "가입한 이메일로 인증번호를 받아 새 비밀번호를 설정하세요.");
+          ? "간단하게 가입하고 나만의 식물 일지를 시작해요."
+          : "가입한 아이디(이메일)로 새 비밀번호를 설정하세요.");
 
       return `
         <div class="page-intro">
@@ -1646,8 +1646,8 @@
         ${isLogin ? `
           <form class="auth-card" onsubmit="submitLogin(event)">
             <div class="field-group">
-              <label class="field-label" for="login-email">이메일</label>
-              <input id="login-email" class="field-input" type="email" value="${escapeHtml(f.loginEmail)}" oninput="state.authForm.loginEmail = this.value" placeholder="green@example.com" required />
+              <label class="field-label" for="login-email">아이디 (이메일)</label>
+              <input id="login-email" class="field-input" type="text" value="${escapeHtml(f.loginEmail)}" oninput="state.authForm.loginEmail = this.value" placeholder="아이디 또는 이메일 입력" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="login-password">비밀번호</label>
@@ -1670,28 +1670,20 @@
               <input id="signup-nickname" class="field-input" type="text" value="${escapeHtml(f.signupNickname)}" oninput="state.authForm.signupNickname = this.value" placeholder="예: 토마토초보" required />
             </div>
             <div class="field-group">
-              <label class="field-label" for="signup-email">이메일</label>
-              <input id="signup-email" class="field-input" type="email" value="${escapeHtml(f.signupEmail)}" oninput="state.authForm.signupEmail = this.value" placeholder="name@example.com" required />
+              <label class="field-label" for="signup-email">아이디</label>
+              <input id="signup-email" class="field-input" type="text" value="${escapeHtml(f.signupEmail)}" oninput="state.authForm.signupEmail = this.value" placeholder="사용할 아이디 또는 이메일" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="signup-password">비밀번호 (4자 이상)</label>
               <input id="signup-password" class="field-input" type="password" minlength="4" value="${escapeHtml(f.signupPassword)}" oninput="state.authForm.signupPassword = this.value" placeholder="비밀번호를 입력하세요" required />
             </div>
-            <div class="field-group">
-              <label class="field-label" for="signup-location">재배 위치</label>
-              <input id="signup-location" class="field-input" type="text" value="${escapeHtml(f.signupLocation)}" oninput="state.authForm.signupLocation = this.value" placeholder="예: 베란다, 창가, 주말농장" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="signup-region">지역 (선택)</label>
-              <input id="signup-region" class="field-input" type="text" value="${escapeHtml(f.signupRegion)}" oninput="state.authForm.signupRegion = this.value" placeholder="예: 익산시" />
-            </div>
-            <button id="signup-submit-btn" type="submit" class="primary-btn">가입하고 바로 시작하기</button>
+            <button id="signup-submit-btn" type="submit" class="primary-btn">가입하기</button>
           </form>
         ` : `
           <form class="auth-card" onsubmit="submitResetPassword(event)">
             <div class="field-group">
-              <label class="field-label" for="reset-email">가입한 이메일</label>
-              <input id="reset-email" class="field-input" type="email" value="${escapeHtml(f.resetEmail)}" oninput="state.authForm.resetEmail = this.value" placeholder="name@example.com" required />
+              <label class="field-label" for="reset-email">가입한 아이디 (이메일)</label>
+              <input id="reset-email" class="field-input" type="text" value="${escapeHtml(f.resetEmail)}" oninput="state.authForm.resetEmail = this.value" placeholder="아이디 또는 이메일 입력" required />
             </div>
             <div class="field-group">
               <label class="field-label" for="reset-new-password">새 비밀번호 (4자 이상)</label>
@@ -1890,8 +1882,8 @@
             nickname: f.signupNickname.trim(),
             email: f.signupEmail.trim(),
             password: f.signupPassword,
-            crop_location: f.signupLocation.trim(),
-            region: f.signupRegion.trim(),
+            crop_location: "베란다",
+            region: "",
           }),
         });
         const data = await res.json().catch(() => ({}));
