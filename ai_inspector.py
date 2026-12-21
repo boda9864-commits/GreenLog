@@ -30,11 +30,7 @@ DISCLAIMER_TEXT = "참고용 결과이며 병해를 확정하지 않습니다"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
 DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
-FALLBACK_GROQ_MODELS = [
-    "qwen/qwen3.8-27b",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-]
+FALLBACK_GROQ_MODELS = ["qwen/qwen3.8-27b"]
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 BADGE_LABELS = {
@@ -132,70 +128,135 @@ def get_groq_config() -> tuple[str, str]:
 
 
 def get_ai_status() -> dict[str, Any]:
-    """현재 활성화된 AI 공급자(Groq/Gemini)와 모델 상태를 반환합니다."""
+    """현재 활성화된 Groq AI 모델 상태를 반환합니다 (Gemini 비활성)."""
     groq_key, groq_model = get_groq_config()
-    gemini_key, gemini_model = get_gemini_config()
-    if groq_key:
-        provider = "groq"
-        active_model = groq_model
-    elif gemini_key:
-        provider = "gemini"
-        active_model = gemini_model
-    else:
-        provider = "none"
-        active_model = groq_model
     return {
-        "provider": provider,
+        "provider": "groq" if groq_key else "none",
         "groq_configured": bool(groq_key),
-        "gemini_configured": bool(gemini_key),
-        "model": active_model,
+        "gemini_configured": False,
+        "model": groq_model,
     }
 
 
-def _prepare_jpeg_bytes(image_path: Path, max_side: int = 1024) -> bytes:
-    """고해상도 사진을 API 전송용으로 적당한 크기(최대 1024px)의 JPEG로 변환합니다."""
+def _prepare_jpeg_bytes(image_path: Path, max_side: int = 1536) -> bytes:
+    """고해상도 사진을 세밀한 병해 판독용 JPEG(최대 1536px)로 변환합니다."""
     with Image.open(image_path) as img:
         transposed = ImageOps.exif_transpose(img)
         rgb = transposed.convert("RGB")
         rgb.thumbnail((max_side, max_side))
         buf = BytesIO()
-        rgb.save(buf, format="JPEG", quality=88)
+        rgb.save(buf, format="JPEG", quality=92)
         return buf.getvalue()
 
 
+CROP_DISEASE_GUIDES: dict[str, str] = {
+    "방울토마토": """1. 바이러스병 (곰팡이·반점 없이 잎 색·형태 변형 중심):
+   - 황화잎말림바이러스(TYLCV): 곰팡이 없이 잎 가장자리·엽맥 사이가 노랗게 황화되고, 잎이 위·아래로 말리며 새순이 작고 쭈글쭈글해짐(담배가루이 매개).
+   - 모자이크바이러스(ToMV/CMV): 잎에 짙은 초록과 연두색이 섞인 얼룩덜룩한 모자이크 무늬와 기형 잎.
+2. 곰팡이·세균성 병해 (사진에 반점·가루·곰팡이·썩음이 실제로 보일 때만 선택):
+   - 흰가루병: 잎 윗면에 밀가루를 뿌린 듯한 하얀 가루 반점이 둥글게 번짐.
+   - 잎곰팡이병: 잎 앞면에 연두~노란 반점이 생기고, 뒷면에 올리브색~갈색 벨벳 포자층이 형성됨.
+   - 잿빛곰팡이병: 잎·꽃·줄기가 물에 데친 듯 물러 썩으며 회색 솜털 곰팡이가 피어남.
+   - 겹무늬병(잎마름병)·역병: 동심원 짙은 갈색 반점 또는 수침상 검은 병반.
+3. 해충·생리장해:
+   - 담배가루이·진딧물·응애: 잎 뒷면 작은 벌레, 은빛 흡즙 반점, 잎말림.
+   - 배꼽썩음병·과습·마그네슘 결핍: 열매 끝 검은 썩음(칼슘 부족), 곰팡이 없이 아랫잎부터 고르게 황화.""",
+    "고추": """1. 곰팡이·세균성 병해 (반점·썩음·가루가 보일 때):
+   - 탄저병: 열매나 잎에 둥글고 움푹 패인 동심원 갈색·검은 반점이 생김(고온다습·빗물 전파).
+   - 역병·풋마름병: 줄기 밑둥이 검게 변하며 잎은 아직 초록색인데 갑자기 전체가 축 처져 시듦.
+   - 세균성점무늬병: 잎에 작고 물에 젖은 듯한 갈색~검은 점무늬가 생기고 주변이 노랗게 변함.
+   - 흰가루병: 잎 표면에 흰 가루가 퍼지고 심하면 잎이 일찍 떨어짐.
+2. 바이러스·해충 피해 (곰팡이 없이 잎말림·모자이크·기형 중심):
+   - 토마토반점위조바이러스(TSWV)·오이모자이크바이러스(CMV): 새순이 기형으로 쭈글쭈글해지고 잎에 얼룩·원형 무늬가 생김(총채벌레·진딧물 매개).
+   - 진딧물·총채벌레·응애: 잎 뒷면 작은 벌레, 새순 위축, 잎 말림, 잎 앞면 미세한 흰 점.
+3. 생리장해:
+   - 칼슘결핍(배꼽썩음)·과습·건조: 곰팡이 없이 열매 끝이 검게 마르거나, 잎이 고르게 누렇게 처짐.""",
+    "상추": """1. 곰팡이·세균성 병해 (무름·곰팡이·반점이 보일 때):
+   - 노균병: 잎 앞면에 엽맥으로 나뉜 각진 연두~노란 반점이 생기고, 뒷면에 하얀 곰팡이 포자가 피어남.
+   - 균핵병·무름병·잿빛곰팡이병: 흙에 닿은 아랫줄기·잎자루부터 물에 데친 듯 물러 썩으며 흰 솜털이나 회색 곰팡이가 생김.
+   - 갈색점무늬병: 잎에 둥근 갈색~회갈색 반점이 생기고 구멍이 뚫리기도 함.
+2. 생리장해·해충 (곰팡이·썩음이 없을 때):
+   - 팁번(잎끝 마름): 속잎·어린 잎 가장자리 끝이 갈색으로 타들어가듯 마름(고온·건조·칼슘 이동 부족).
+   - 웃자람·고온장해: 빛 부족이나 25°C 이상 고온으로 줄기만 길어지고 잎이 얇고 시듦.
+   - 진딧물·총채벌레·잎굴파리: 잎 뒷면 벌레 또는 잎 속 하얀 구불구불한 굴 흔적.""",
+    "바질": """1. 곰팡이·세균성 병해:
+   - 바질 노균병: 잎 앞면이 엽맥 사이로 노랗게 변하고, 잎 뒷면에 회색~보랏빛을 띤 곰팡이 포자층이 생김.
+   - 갈색점무늬병·세균성 잎반점: 잎에 짙은 갈색~검은 반점이 불규칙하게 퍼짐(잎에 물이 오래 고일 때).
+   - 줄기썩음병(과습): 흙과 맞닿은 줄기 밑둥이 검게 물러 쓰러짐.
+2. 생리장해·해충:
+   - 냉해·저온 피해: 15°C 이하 찬 바람이나 물에 닿아 잎이 검게 변하며 축 처짐.
+   - 과습·건조: 곰팡이 없이 잎 전체가 시들거나 아랫잎이 누렇게 떨어짐.
+   - 응애·진딧물·총채벌레: 잎 표면에 깨알 같은 흰 점, 잎 뒷면 미세 해충.""",
+    "딸기": """1. 곰팡이·세균성 병해:
+   - 흰가루병: 잎 가장자리가 위로 말리며 잎 뒷면·앞면·열매에 흰 밀가루 같은 곰팡이가 피어남.
+   - 잿빛곰팡이병: 꽃·열매·잎이 물러 썩으면서 회색 솜털 곰팡이가 덮임.
+   - 탄저병·겹무늬병: 잎자루·런너에 검은 타원형 병반이나 잎에 붉은빛 테두리의 짙은 반점이 생기고 관부가 마름.
+2. 해충·생리장해:
+   - 점박이응애: 잎 앞면에 자잘한 하얀/노란 반점이 깨알처럼 퍼지고 뒷면에 미세한 거미줄·응애가 보임.
+   - 팁번(칼슘결핍)·과습: 새순 끝이 검게 마르거나 묵은 잎 가장자리가 갈색으로 탐.""",
+    "다육이": """1. 과습·무름병 (가장 흔함):
+   - 과습·무름병·줄기썩음: 아래 잎부터 반투명하게 물러지며 색이 탁해지고 만지면 쉽게 떨어짐, 줄기 밑둥이 검거나 갈색으로 물러짐.
+2. 환경·생리장해:
+   - 일소(햇빛 화상): 강한 직사광선을 받은 면이 갈색~검은 딱지처럼 타들어감.
+   - 물 부족(건조): 썩음 없이 잎 전체가 얇아지고 잔주름이 잡힘.
+   - 웃자람·냉해: 빛 부족으로 마디 사이가 길어지거나, 영하권 냉기로 잎이 투명하게 얼었다 물러짐.
+3. 해충:
+   - 깍지벌레·응애: 잎 사이나 줄기에 하얀 솜뭉치 같은 깍지벌레 또는 갈색 딱지 흔적.""",
+    "몬스테라": """1. 과습·뿌리·세균 문제:
+   - 과습·뿌리썩음: 아랫잎부터 넓게 노랗게 변하고(황화) 짙은 갈색~검은 물렁한 반점 주변에 노란 테두리가 생김.
+   - 세균성 잎반점·탄저병: 젖은 듯 검거나 진한 갈색 반점이 점점 커짐.
+2. 환경·생리장해:
+   - 건조·공중습도 부족: 잎 끝이나 가장자리가 바삭하게 갈색으로 마름(곰팡이·노란 테두리 없음).
+   - 일소(직사광선 화상): 해가 닿은 넓은 잎 중앙부가 하얗거나 갈색으로 바래며 탐.
+3. 해충:
+   - 응애·깍지벌레·총채벌레: 잎 뒷면 작은 점·거미줄·끈적임·은빛 긁힌 흔적.""",
+    "일반": """1. 곰팡이·세균성 병해 (반점·가루·솜털·물러짐이 실제로 보일 때만 선택):
+   - 흰가루병(흰 가루), 노균병(잎 뒷면 포자·앞면 각진 황화), 잿빛곰팡이병(물러 썩음+회색 곰팡이), 탄저병·점무늬병(갈색/검은 반점).
+2. 바이러스·해충 피해 (곰팡이 없이 기형·잎말림·작은 점 중심):
+   - 진딧물·응애·총채벌레·담배가루이(잎 뒷면 해충, 미세 반점, 기형 새순), 바이러스(모자이크 무늬, 잎말림 위축).
+3. 생리장해 (감염성 흔적 없이 잎 전체/가장자리 변색):
+   - 과습(황화·물러짐), 건조(잎끝 마름·시듦), 햇빛 화상(일소), 영양결핍, 냉해.""",
+}
+
+
+def _get_crop_disease_guide(crop_name: str) -> str:
+    """작물명에 가장 잘 맞는 병해·해충·생리장해 감별 기준 텍스트를 반환합니다."""
+    clean = (crop_name or "").strip()
+    if "토마토" in clean:
+        return CROP_DISEASE_GUIDES["방울토마토"]
+    if "고추" in clean:
+        return CROP_DISEASE_GUIDES["고추"]
+    if "상추" in clean:
+        return CROP_DISEASE_GUIDES["상추"]
+    if "바질" in clean or "로즈마리" in clean or "허브" in clean:
+        return CROP_DISEASE_GUIDES["바질"]
+    if "딸기" in clean:
+        return CROP_DISEASE_GUIDES["딸기"]
+    if "다육" in clean or "선인장" in clean or "스투키" in clean:
+        return CROP_DISEASE_GUIDES["다육이"]
+    if "몬스테라" in clean or "스킨답서스" in clean or "스파티필름" in clean:
+        return CROP_DISEASE_GUIDES["몬스테라"]
+    return CROP_DISEASE_GUIDES["일반"]
+
+
 def _build_inspection_prompt(memo: str, crop_name: str = "방울토마토") -> str:
-    """작물명과 사용자 메모를 반영한 잎 상태 분석 프롬프트를 생성합니다."""
+    """작물별 병해 기준과 사용자 메모를 반영한 정밀 잎 상태 분석 프롬프트를 생성합니다."""
     memo_text = memo.strip() or "(작성된 메모 없음)"
     clean_crop = (crop_name or "방울토마토").strip()
-    is_tomato = "토마토" in clean_crop
-    crop_section_title = (
-        "[토마토 주요 병해·바이러스·해충 감별 기준 (대표 예시이며 제한 목록이 아님)]"
-        if is_tomato
-        else f"[{clean_crop} 및 원예 작물 주요 병해·바이러스·해충 감별 기준 (대표 예시이며 제한 목록이 아님)]"
-    )
+    disease_guide = _get_crop_disease_guide(clean_crop)
 
     return f"""
 당신은 작물 재배 초보자를 돕는 '그린로그(GreenLog)' 앱의 전문 식물 관리 AI 보조 점검 도우미입니다.
-사용자가 올린 **{clean_crop}** 사진과 메모를 보고, **실제로 사진에서 눈에 보이는 증상**을 기준으로
-{clean_crop}에 나타날 수 있는 바이러스병, 곰팡이·세균성 병해, 해충 피해, 생리장해 중 가장 부합하는 원인을 세밀하게 분석해 주세요.
+사용자가 올린 **{clean_crop}** 사진과 메모를 보고, **추측이 아니라 사진에서 실제로 관찰되는 시각적 특징**을 최우선 근거로 분석해 주세요.
 
-[1단계: 사진 속 핵심 증상부터 구분하세요 (매우 중요)]
-- **곰팡이 가루·솜털·물러짐·점무늬 반점이 전혀 없고**, 잎 가장자리가 노랗게 변하며(황화) 잎이 위·아래로 오그라들거나 말리고(잎말림) 위축되어 보인다면 → **절대 잎곰팡이병·잿빛곰팡이병 같은 곰팡이병으로 분류하지 마세요.** 바이러스병, 매개충(담배가루이·진딧물) 피해, 또는 생리장해를 우선 검토하세요.
-- **실제로 흰 가루, 갈색/검은 반점, 올리브색 포자, 회색 솜털, 물러짐(수침상)** 등이 사진에서 뚜렷하게 보일 때만 곰팡이·세균성 병해를 후보에 넣으세요.
+[1단계: 먼저 사진에서 눈으로 보이는 특징만 정확히 확인하세요 (매우 중요)]
+- 1) 잎 색 변화: 전체가 고르게 누렇게 되었는가, 가장자리만 타는가, 엽맥 사이만 노란가, 검은 변색이 있는가?
+- 2) 곰팡이·반점 유무: 흰 가루, 회색 솜털, 올리브색 포자, 동심원 갈색/검은 반점, 물러짐(수침상)이 실제로 보이는가?
+  → **곰팡이·반점·물러짐이 전혀 보이지 않고 잎말림·위축·황화만 있다면 절대 곰팡이병으로 분류하지 마세요.** 바이러스병·해충 피해·생리장해를 우선 검토하세요.
+- 3) 잎 형태 및 메모 대조: 잎이 위/아래로 말리거나 쭈글쭈글한가? 사용자 메모의 내용과 사진 속 부위가 일치하는가?
 
-{crop_section_title}
-※ 주의: 아래 목록은 자주 혼동되는 대표 예시일 뿐입니다. {clean_crop}에서 흔한 다른 병해나 사진의 특징이 아래에 없는 병해(예: 역병, 풋마름병·시들음병, 탄저병, 노균병, 무름병, 잎굴파리, 배꼽썩음병, 칼슘·마그네슘 결핍, 약해/냉해 등)에 더 가깝다면 목록 밖의 병명을 우선 제시하세요.
-1. 바이러스병 (곰팡이/반점 없이 잎 색·형태 변형 중심):
-   - 황화잎말림바이러스(TYLCV 등): 곰팡이 없이 잎 가장자리·엽맥 사이가 노랗게 변색(황화)되고, 잎이 숟가락처럼 위 또는 아래로 말리며 오그라듦. 새순이 작고 쭈글쭈글해지며 담배가루이가 매개함.
-   - 모자이크바이러스(ToMV/CMV 등): 잎에 짙은 초록과 연두색이 섞인 얼룩덜룩한 모자이크 무늬와 기형 잎이 나타남.
-2. 곰팡이·세균성 병해 (사진에 반점·가루·곰팡이·썩음이 실제로 보일 때만 선택):
-   - 흰가루병: 잎 표면에 밀가루를 뿌린 듯한 하얀 가루 반점이 둥글게 번짐.
-   - 잎곰팡이병: 잎 앞면에 연두~노란 반점이 생기고, 뒷면에 올리브색~갈색 벨벳(융단) 포자층이 형성됨.
-   - 잿빛곰팡이병: 잎·꽃·줄기가 물에 데친 듯 물러 썩으며 회색~회갈색 솜털 곰팡이가 피어남.
-   - 겹무늬병(잎마름병)·탄저병·점무늬병: 동심원 줄무늬가 있는 짙은 갈색 반점이나 작은 검은 점이 생김.
-3. 해충 피해 · 생리장해:
-   - 담배가루이·진딧물·총채벌레·응애: 잎 뒷면 작은 벌레, 은빛 흡즙 흔적, 잎말림, 끈적임(감로).
-   - 생리장해(과습·건조·고온·영양결핍): 곰팡이·기형 위축 없이 잎 전체가 고르게 누렇게 되거나 잎 끝만 마름.
+[2단계: {clean_crop} 주요 병해·해충·생리장해 감별 기준 (대표 예시이며 목록 밖의 실제 원인도 자유롭게 제시 가능)]
+{disease_guide}
 
 [재배 작물] {clean_crop}
 [사용자 메모]
@@ -204,18 +265,18 @@ def _build_inspection_prompt(memo: str, crop_name: str = "방울토마토") -> s
 [판정 및 작성 규칙]
 1. 사진이 너무 어둡거나 초점이 심하게 흐리거나 식물/잎이 거의 보이지 않으면 status를 "retake_needed"로 설정하고, suspected_conditions는 []로 두세요.
 2. 사진에 이상 징후가 보이면 status를 "caution"으로 설정하세요.
-   - 사진에서 실제로 확인되는 특징과 일치하는 후보 1~2개만 suspected_conditions에 넣으세요. (목록에 없더라도 실제 특징과 더 잘 맞는 병해·해충·결핍을 자유롭게 제시하고, 사진에 곰팡이·반점이 없다면 곰팡이병을 억지로 넣지 마세요.)
-   - 관찰된 특징만으로 특정 병해를 특정하기 모호하다면 억지로 병명을 끼워 맞추지 말고, 관찰되는 증상 중심 이름(예: '원인 미상 잎 황변·시듦', '환경성 생리장해 의심')과 함께 농업기술센터·전문가 정밀 확인을 안내하세요.
-   - reason에는 사진 속 어떤 시각적 특징(예: 잎말림, 가장자리 황화, 새순 위축 vs 반점, 가루, 수침상 등) 때문에 그렇게 보는지 구체적 근거를 적으세요.
-   - cause_and_environment에는 발생 원인과 환경 요인(예: 담배가루이 매개, 고온다습, 통풍 부족, 물·영양 스트레스 등)을 설명하세요.
-   - check_items에는 1순위와 2순위를 사용자가 직접 구별할 수 있는 확인 포인트(예: "잎 뒷면을 흔들어 하얀 작은 날벌레(담배가루이)가 날아오르는지 확인하세요" 또는 "새순이 계속 작고 쭈글쭈글하게 나오는지 살펴보세요") 2~3가지를 적어주세요.
-   - action_guide에는 초보자가 지금 바로 실행할 수 있는 관리/대처법(예: 매개충 확인 및 격리, 심한 개체 관리, 환기 등) 2~3가지를 적어주세요.
-3. 잎 색과 모양이 건강해 보이면 status를 "normal"로 설정하고 suspected_conditions는 []로 두세요.
-4. 중요(안전 원칙): 병명을 구체적으로 알려주되 반드시 "~의심", "~가능성"처럼 참고용 추정 표현을 사용하고, 최종 확진은 아니라는 톤을 유지하세요.
-5. 가독성 규칙(매우 중요): 모바일 화면에서 한눈에 읽히도록 모든 문장을 짧고 명확하게 작성하세요.
-   - headline: 16자 이내 (예: '황화잎말림바이러스 의심', '흰가루병 초기 의심')
+   - 사진에서 실제로 확인되는 특징과 일치하는 후보 1~2개만 suspected_conditions에 넣으세요. (사진 특징에 더 잘 맞는 병해·해충·생리장해가 위 목록 밖에 있다면 그 이름을 우선 제시하세요.)
+   - 관찰된 특징만으로 특정 병명을 단정하기 모호하다면 억지로 병명을 끼워 맞추지 말고, 관찰되는 증상 중심 이름(예: '원인 미상 잎 황변·시듦', '환경성 생리장해 의심')과 함께 전문가 확인을 안내하세요.
+   - reason에는 사진 속 구체적 시각 근거(어느 부위의 어떤 색·반점·말림인지)를 적으세요.
+   - cause_and_environment에는 발생 원인과 환경 요인(습도, 통풍, 물주기, 일조, 온도, 매개충 등)을 적으세요.
+   - check_items에는 1순위와 2순위를 사용자가 직접 눈으로 구별할 수 있는 확인 포인트 2~3가지를 적으세요.
+   - action_guide에는 초보자가 지금 바로 실행할 수 있는 관리/대처법 2~3가지를 적으세요.
+3. 잎 색과 모양이 전반적으로 건강해 보이면 status를 "normal"로 설정하고 suspected_conditions는 []로 두세요.
+4. 안전 원칙: 반드시 "~의심", "~가능성"처럼 참고용 추정 표현을 사용하고 최종 확진은 아님을 유지하세요.
+5. 가독성 규칙(매우 중요): 모바일 화면에서 한눈에 읽히도록 짧고 명확하게 작성하세요.
+   - headline: 16자 이내 (예: '고추 탄저병 초기 의심', '과습·잎끝 마름 의심')
    - summary: 35자 이내 핵심 1문장
-   - suspected_conditions의 reason: 55자 이내로 핵심 특징만 설명
+   - suspected_conditions의 reason: 55자 이내로 핵심 시각 근거만 설명
    - cause_and_environment: 45자 이내 1문장
    - check_items / action_guide: 각 항목 45자 이내의 짧은 행동 문장 2~3개
 """.strip()
@@ -324,7 +385,7 @@ def _analyze_with_groq(
     def _post_groq(response_format: dict[str, Any]) -> dict[str, Any]:
         payload = {
             "model": model,
-            "temperature": 0.2,
+            "temperature": 0.1,
             "max_tokens": 900,
             "messages": [
                 {
@@ -618,43 +679,23 @@ def _build_api_error_result(exc: Exception | None) -> dict[str, Any]:
 def analyze_leaf_image(
     image_path: Path, memo: str = "", crop_name: str = "방울토마토"
 ) -> dict[str, Any]:
-    """Groq 또는 Gemini API 키가 있으면 AI로 분석하고, 실패 시 거짓 정상 판정 대신 실패 상태를 반환합니다."""
+    """Groq Vision API를 사용해 잎 사진을 분석하고, 실패 시 거짓 정상 판정 대신 실패 상태를 반환합니다."""
     groq_key, groq_model = get_groq_config()
-    if groq_key:
-        candidate_models = [groq_model] + [m for m in FALLBACK_GROQ_MODELS if m != groq_model]
-        last_error: Exception | None = None
-        for candidate in candidate_models:
-            try:
-                return _analyze_with_groq(
-                    image_path,
-                    memo,
-                    api_key=groq_key,
-                    model=candidate,
-                    crop_name=crop_name,
-                )
-            except Exception as exc:
-                last_error = exc
-                logger.warning("Groq API 호출 실패 (%s): %s", candidate, exc)
-        return _build_api_error_result(last_error)
+    if not groq_key:
+        return _fallback_local_analysis(image_path, memo, reason="GROQ_API_KEY not configured")
 
-    api_key, model = get_gemini_config()
-    if not api_key:
-        return _fallback_local_analysis(image_path, memo, reason="AI_API_KEY not configured")
-
-    candidate_models = [model] + [m for m in FALLBACK_GEMINI_MODELS if m != model]
-    last_error = None
-
+    candidate_models = [groq_model] + [m for m in FALLBACK_GROQ_MODELS if m != groq_model]
+    last_error: Exception | None = None
     for candidate in candidate_models:
         try:
-            return _analyze_with_gemini(
+            return _analyze_with_groq(
                 image_path,
                 memo,
-                api_key=api_key,
+                api_key=groq_key,
                 model=candidate,
                 crop_name=crop_name,
             )
         except Exception as exc:
             last_error = exc
-            logger.warning("Gemini API 호출 실패 (%s): %s", candidate, exc)
-
+            logger.warning("Groq API 호출 실패 (%s): %s", candidate, exc)
     return _build_api_error_result(last_error)
