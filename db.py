@@ -490,6 +490,67 @@ DEFAULT_FALLBACK_FAILURES: list[dict[str, Any]] = [
 ]
 
 
+CROP_GROWTH_MILESTONES: dict[str, list[tuple[int, str, str]]] = {
+    "방울토마토": [
+        (7, "약 2~5cm", "발아 · 떡잎 전개기"),
+        (21, "약 8~15cm", "본잎 2~4장 · 초기 생장기"),
+        (40, "약 20~35cm", "줄기 굵어짐 · 꽃봉오리 준비"),
+        (65, "약 40~65cm", "개화 · 착과 시작기"),
+        (9999, "약 70~100cm+", "열매 비대 · 순차 수확기"),
+    ],
+    "상추": [
+        (7, "약 1~3cm", "발아 · 떡잎기"),
+        (20, "약 5~10cm", "본잎 3~5장 · 잎 넓어짐"),
+        (35, "약 12~18cm", "포기 형성 · 겉잎 수확 시작"),
+        (9999, "약 18~25cm", "왕성한 수확기"),
+    ],
+    "고추": [
+        (10, "약 2~5cm", "발아 · 떡잎기"),
+        (25, "약 8~15cm", "본잎 4~6장 · 뿌리 활착기"),
+        (45, "약 20~35cm", "Y자 분지 형성 · 첫 꽃 개화"),
+        (70, "약 40~60cm", "착과 · 열매 성장기"),
+        (9999, "약 65~90cm", "수확기 · 지속 결실"),
+    ],
+    "바질": [
+        (7, "약 1~3cm", "발아 · 작은 떡잎기"),
+        (21, "약 5~10cm", "본잎 2~3쌍 · 초기 생장"),
+        (40, "약 12~20cm", "순지르기로 곁가지 늘리기"),
+        (9999, "약 22~35cm", "풍성한 수확기"),
+    ],
+    "딸기": [
+        (14, "약 5~10cm", "뿌리 활착 · 새잎 전개"),
+        (35, "약 10~15cm", "잎 수 증가 · 꽃대 준비"),
+        (60, "약 15~22cm", "개화 · 인공수분 및 착과기"),
+        (9999, "약 18~25cm", "열매 착색 · 수확기"),
+    ],
+}
+
+DEFAULT_GROWTH_MILESTONES: list[tuple[int, str, str]] = [
+    (10, "약 2~5cm", "초기 활착 · 새순 적응기"),
+    (30, "약 8~18cm", "본격 생장 · 잎 수 증가기"),
+    (60, "약 20~35cm", "줄기·가지 충실화 시기"),
+    (9999, "약 35cm+", "성숙 · 안정 관리기"),
+]
+
+
+def get_expected_growth_for_day(crop_name: str, day_number: int) -> dict[str, str]:
+    """작물명과 재배 일차에 해당하는 평균 성장 크기·생장 단계를 반환합니다."""
+    clean_name = (crop_name or "").strip()
+    resolved_key = clean_name if clean_name in CROP_GROWTH_MILESTONES else CARE_TIP_ALIASES.get(clean_name, "")
+    if not resolved_key:
+        for key in CROP_GROWTH_MILESTONES:
+            if key in clean_name:
+                resolved_key = key
+                break
+    milestones = CROP_GROWTH_MILESTONES.get(resolved_key, DEFAULT_GROWTH_MILESTONES)
+    safe_day = max(1, int(day_number or 1))
+    for max_day, height, stage in milestones:
+        if safe_day <= max_day:
+            return {"height": height, "stage": stage}
+    _, height, stage = milestones[-1]
+    return {"height": height, "stage": stage}
+
+
 def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]:
     """작물명과 현재 생장 단계에 맞는 물 주기·화분갈이·사육 팁을 반환합니다."""
     clean_name = (crop_name or "").strip()
@@ -1205,6 +1266,9 @@ def get_app_bootstrap(
             item["care_tips"] = get_crop_care_tips(
                 item["crop_name"], item.get("growth_stage", "")
             )
+            item["expected_growth"] = get_expected_growth_for_day(
+                item["crop_name"], item["days_elapsed"]
+            )
             my_crops.append(item)
 
         my_crop = None
@@ -1221,7 +1285,7 @@ def get_app_bootstrap(
         ]
 
         if my_crop is not None:
-            logs = list_growth_logs(conn, my_crop["id"], my_crop["started_at"])
+            logs = list_growth_logs(conn, my_crop["id"], my_crop["started_at"], my_crop["crop_name"])
             latest_inspected = next(
                 (log for log in logs if log["inspection"] is not None),
                 None,
@@ -1412,7 +1476,7 @@ def _normalize_care_tags(raw: str | list[str] | None) -> list[str]:
 
 
 def list_growth_logs(
-    conn: sqlite3.Connection, user_crop_id: int, started_at: str
+    conn: sqlite3.Connection, user_crop_id: int, started_at: str, crop_name: str = ""
 ) -> list[dict[str, Any]]:
     """성장 일지와 연결된 AI 점검 결과를 최신 날짜순으로 반환합니다."""
     rows = conn.execute(
@@ -1462,6 +1526,7 @@ def list_growth_logs(
                 "analysis_source": raw_data.get("analysis_source", ""),
             }
 
+        day_num = compute_days_elapsed(started_at, item["log_date"])
         result.append(
             {
                 "id": item["id"],
@@ -1469,7 +1534,8 @@ def list_growth_logs(
                 "log_date": item["log_date"],
                 "date_label": format_korean_date(item["log_date"]),
                 "short_date_label": format_short_month_day(item["log_date"]),
-                "day_number": compute_days_elapsed(started_at, item["log_date"]),
+                "day_number": day_num,
+                "expected_growth": get_expected_growth_for_day(crop_name, day_num),
                 "title": item["title"] or (item["memo"][:18] + ("..." if len(item["memo"]) > 18 else "")),
                 "image_path": item["image_path"],
                 "image_url": _normalize_asset_url(item["image_path"]),

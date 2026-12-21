@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-10" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-11" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -1288,6 +1288,12 @@
                       </div>
                     </div>
                   </div>
+                  ${log.expected_growth ? `
+                    <div class="timeline-growth-benchmark">
+                      <span>📏 ${log.day_number}일차 평균 · <strong>${escapeHtml(log.expected_growth.height)}</strong></span>
+                      <span>${escapeHtml(log.expected_growth.stage)}</span>
+                    </div>
+                  ` : ""}
                 </div>
               </div>
             `;
@@ -1308,12 +1314,23 @@
         `;
       }).join("");
 
+      const currentGrowth = my_crop.expected_growth;
       return `
         <div class="page-intro">
           <span class="eyebrow">${escapeHtml(my_crop.crop_name)} · ${my_crop.days_elapsed}일차</span>
           <h1 class="page-heading">작은 변화의 기록</h1>
           <p class="page-sub">최근 기록부터 모아봤어요.</p>
         </div>
+
+        ${currentGrowth ? `
+          <div class="growth-benchmark-card">
+            <div class="growth-benchmark-head">
+              <span class="growth-benchmark-title">📏 ${my_crop.days_elapsed}일차 평균 성장 기준</span>
+              <span class="growth-benchmark-height">${escapeHtml(currentGrowth.height)}</span>
+            </div>
+            <div class="growth-benchmark-stage">${escapeHtml(currentGrowth.stage)} · 내 식물이 평균 속도를 잘 따라가고 있는지 비교해 보세요.</div>
+          </div>
+        ` : ""}
 
         <div class="watering-summary-card">
           <div class="watering-summary-top">
