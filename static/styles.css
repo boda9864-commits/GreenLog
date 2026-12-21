@@ -2572,6 +2572,150 @@ button {
   gap: 7px;
 }
 
+.karrot-profile-wrap {
+  background: #ffffff;
+  margin: -16px -20px -20px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.karrot-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 20px 14px;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.karrot-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  object-fit: cover;
+  background: #e9ecea;
+  flex-shrink: 0;
+}
+
+.karrot-avatar-fallback {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: #e4eae5;
+  color: var(--text-muted);
+  font-size: 22px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.karrot-banner {
+  margin: 0 20px 18px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1.5px dashed #5ba868;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.karrot-banner-brand {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--green-primary);
+  flex-shrink: 0;
+}
+
+.karrot-banner-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.karrot-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 4px 20px 20px;
+}
+
+.karrot-quick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.karrot-quick-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.karrot-quick-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.karrot-divider {
+  height: 8px;
+  background: #f4f6f4;
+  border-top: 1px solid var(--border-soft);
+}
+
+.karrot-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-main);
+  padding: 18px 20px 8px;
+  margin: 0;
+}
+
+.karrot-menu-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 24px;
+}
+
+.karrot-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 2px;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.karrot-menu-item + .karrot-menu-item {
+  border-top: 1px solid #f2f4f2;
+}
+
 @media (max-width: 430px) {
   body {
     padding: 0;

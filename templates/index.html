@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-8" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-9" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -270,6 +270,49 @@
           <button type="button" class="modal-close-btn" onclick="closeUserProfileModal()">닫기</button>
         </div>
         <div id="user-profile-modal-body" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </div>
+    </div>
+
+    <!-- 모달 9: 내 프로필 수정 -->
+    <div id="edit-profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-profile-modal-title">
+      <div class="modal-card" style="max-height:90%;overflow-y:auto;">
+        <div class="modal-header">
+          <p id="edit-profile-modal-title" class="modal-title">프로필 수정</p>
+          <button type="button" class="modal-close-btn" onclick="closeEditProfileModal()">닫기</button>
+        </div>
+        <form onsubmit="submitProfileUpdate(event)" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0;">
+            <div id="edit-profile-avatar-preview"></div>
+            <label class="profile-photo-pill">
+              사진 변경
+              <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="previewProfileAvatarSelected(this)" />
+            </label>
+            <span id="profile-avatar-filename" style="font-size:11px;color:var(--text-muted);"></span>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="profile-nickname-input">닉네임</label>
+            <input id="profile-nickname-input" class="field-input" type="text" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="profile-region-input">지역 (선택)</label>
+            <input id="profile-region-input" class="field-input" type="text" placeholder="예: 군자동, 서울시 마포구" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="profile-bio-input">자기소개</label>
+            <textarea id="profile-bio-input" class="field-textarea" style="min-height:76px;" placeholder="키우는 식물이나 재배 스타일을 짧게 적어보세요."></textarea>
+          </div>
+          <div class="privacy-toggle-box">
+            <div>
+              <p class="privacy-toggle-title">성장 일지 공개</p>
+              <p id="edit-profile-privacy-desc" class="privacy-toggle-desc"></p>
+            </div>
+            <div class="privacy-segment" role="group" aria-label="성장 일지 공개 설정">
+              <button id="edit-privacy-btn-public" type="button" class="privacy-seg-btn" onclick="setProfilePrivacyDraft(true)">공개</button>
+              <button id="edit-privacy-btn-private" type="button" class="privacy-seg-btn" onclick="setProfilePrivacyDraft(false)">비공개</button>
+            </div>
+          </div>
+          <button id="profile-save-btn" type="submit" class="modal-primary-btn">저장하기</button>
+        </form>
       </div>
     </div>
 
@@ -2621,57 +2664,165 @@
     function renderProfileScreen() {
       const me = state.bootstrap.me;
       if (!me) return "";
-      const isPublic = profileIsPublicDraft !== null ? profileIsPublicDraft : (me.is_public !== false);
+      const isPublic = me.is_public !== false;
       const avatarHtml = me.avatar_url
-        ? `<img id="profile-hero-avatar-img" class="profile-hero-avatar" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)} 프로필" />`
-        : `<div id="profile-hero-avatar-fallback" class="profile-hero-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
+        ? `<img class="karrot-avatar" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)} 프로필" />`
+        : `<div class="karrot-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
+      const regionTag = `${me.region || "지역 미설정"} #${me.id}`;
 
       return `
-        <form onsubmit="submitProfileUpdate(event)" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="profile-hero-card">
+        <div class="karrot-profile-wrap">
+          <button type="button" class="karrot-profile-top" onclick="openEditProfileModal()">
             ${avatarHtml}
-            <div>
+            <div style="flex:1;min-width:0;">
               <div style="font-size:17px;font-weight:800;color:var(--text-main);">${escapeHtml(me.nickname)}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(me.email || "")}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(regionTag)}</div>
             </div>
-            <label class="profile-photo-pill">
-              사진 변경
-              <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="previewProfileAvatarSelected(this)" />
-            </label>
-            <span id="profile-avatar-filename" style="font-size:11px;color:var(--text-muted);"></span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#88938b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
 
-            <div class="profile-privacy-bar">
-              <div>
-                <div style="font-size:13px;font-weight:700;color:var(--text-main);">성장 일지 공개</div>
-                <div style="font-size:11px;color:var(--text-muted);">${isPublic ? "다른 재배자가 내 일지를 볼 수 있어요" : "나만 볼 수 있어요"}</div>
-              </div>
-              <div class="privacy-segment" role="group" aria-label="성장 일지 공개 설정">
-                <button type="button" class="privacy-seg-btn ${isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(true)">공개</button>
-                <button type="button" class="privacy-seg-btn ${!isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(false)">비공개</button>
-              </div>
-            </div>
+          <button type="button" class="karrot-banner" onclick="toggleQuickProfilePrivacy()">
+            <span class="karrot-banner-brand">일지 공개</span>
+            <span class="karrot-banner-text">${isPublic ? "공개 중 · 눌러서 비공개로 전환" : "비공개 · 눌러서 공개로 전환"}</span>
+          </button>
+
+          <div class="karrot-quick-grid">
+            <button type="button" class="karrot-quick-btn" onclick="openUserProfileModal(${me.id})">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">성장 일지</span>
+            </button>
+            <button type="button" class="karrot-quick-btn" onclick="openUserProfileModal(${me.id}, 'market')">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                  <line x1="3" y1="6" x2="21" y2="6"></line>
+                  <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">거래중인 식물</span>
+            </button>
+            <button type="button" class="karrot-quick-btn" onclick="openUserProfileModal(${me.id}, 'market_done')">
+              <span class="karrot-quick-circle">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+              <span class="karrot-quick-label">거래완료 식물</span>
+            </button>
           </div>
 
-          <div class="profile-form-card">
-            <div class="field-group">
-              <label class="field-label" for="profile-nickname-input">닉네임</label>
-              <input id="profile-nickname-input" class="field-input" type="text" value="${escapeHtml(me.nickname || "")}" required />
-            </div>
+          <div class="karrot-divider"></div>
 
-            <div class="field-group">
-              <label class="field-label" for="profile-region-input">지역 (선택)</label>
-              <input id="profile-region-input" class="field-input" type="text" value="${escapeHtml(me.region || "")}" placeholder="예: 익산시, 서울시 마포구" />
-            </div>
-
-            <div class="field-group">
-              <label class="field-label" for="profile-bio-input">자기소개</label>
-              <textarea id="profile-bio-input" class="field-textarea" style="min-height:76px;" placeholder="키우는 식물이나 재배 스타일을 짧게 적어보세요.">${escapeHtml(me.bio || "")}</textarea>
-            </div>
-
-            <button id="profile-save-btn" type="submit" class="modal-primary-btn">저장하기</button>
+          <h2 class="karrot-section-title">나의 활동</h2>
+          <div class="karrot-menu-list">
+            <button type="button" class="karrot-menu-item" onclick="openEditProfileModal()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+              </svg>
+              <span>프로필 · 동네 · 자기소개 설정</span>
+            </button>
+            <button type="button" class="karrot-menu-item" onclick="navigateTo('journal')">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>내 일지 전체 보기</span>
+            </button>
+            <button type="button" class="karrot-menu-item" onclick="state.communityBoard='market'; navigateTo('community'); switchCommunityBoard('market');">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+              </svg>
+              <span>장터 게시판 바로가기</span>
+            </button>
+            <button type="button" class="karrot-menu-item" onclick="openLatestInspection()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span>AI 잎 점검</span>
+            </button>
+            <button type="button" class="karrot-menu-item" style="color:#b43b31;" onclick="logout()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span>로그아웃</span>
+            </button>
           </div>
-        </form>
+        </div>
       `;
+    }
+
+    function openEditProfileModal() {
+      const me = state.bootstrap.me;
+      if (!me) return;
+      profileIsPublicDraft = me.is_public !== false;
+      const previewEl = document.getElementById("edit-profile-avatar-preview");
+      if (previewEl) {
+        previewEl.innerHTML = me.avatar_url
+          ? `<img id="profile-hero-avatar-img" class="profile-hero-avatar" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)}" />`
+          : `<div id="profile-hero-avatar-fallback" class="profile-hero-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
+      }
+      document.getElementById("profile-nickname-input").value = me.nickname || "";
+      document.getElementById("profile-region-input").value = me.region || "";
+      document.getElementById("profile-bio-input").value = me.bio || "";
+      const photoInput = document.getElementById("profile-avatar-input");
+      if (photoInput) photoInput.value = "";
+      const fnLabel = document.getElementById("profile-avatar-filename");
+      if (fnLabel) fnLabel.textContent = "";
+      syncEditProfilePrivacyUI();
+      document.getElementById("edit-profile-modal").classList.remove("hidden");
+    }
+
+    function closeEditProfileModal() {
+      document.getElementById("edit-profile-modal").classList.add("hidden");
+    }
+
+    function syncEditProfilePrivacyUI() {
+      const isPublic = profileIsPublicDraft !== false;
+      const pubBtn = document.getElementById("edit-privacy-btn-public");
+      const privBtn = document.getElementById("edit-privacy-btn-private");
+      const desc = document.getElementById("edit-profile-privacy-desc");
+      if (pubBtn) pubBtn.classList.toggle("active", isPublic);
+      if (privBtn) privBtn.classList.toggle("active", !isPublic);
+      if (desc) desc.textContent = isPublic ? "다른 재배자가 내 일지를 볼 수 있어요" : "나만 볼 수 있어요";
+    }
+
+    async function toggleQuickProfilePrivacy() {
+      const me = state.bootstrap.me;
+      if (!me) return;
+      const nextPublic = !(me.is_public !== false);
+      const formData = new FormData();
+      formData.append("nickname", me.nickname || "");
+      formData.append("region", me.region || "");
+      formData.append("bio", me.bio || "");
+      formData.append("is_public", nextPublic ? "true" : "false");
+      if (state.bootstrap.my_crop?.id) {
+        formData.append("crop_id", String(state.bootstrap.my_crop.id));
+      }
+      try {
+        const res = await fetch("/api/profile", { method: "PATCH", body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.bootstrap) {
+          state.bootstrap = data.bootstrap;
+          render();
+          showToast(nextPublic ? "성장 일지를 공개로 설정했습니다." : "성장 일지를 비공개로 설정했습니다.");
+        }
+      } catch (err) {
+        showToast("공개 설정 변경 중 오류가 발생했습니다.");
+      }
     }
 
     function previewProfileAvatarSelected(input) {
@@ -2694,7 +2845,7 @@
 
     function setProfilePrivacyDraft(isPublic) {
       profileIsPublicDraft = isPublic;
-      render();
+      syncEditProfilePrivacyUI();
     }
 
     async function submitProfileUpdate(event) {
@@ -2741,6 +2892,7 @@
         }
         profileIsPublicDraft = null;
         state.bootstrap = data.bootstrap;
+        closeEditProfileModal();
         render();
         showToast("프로필이 저장되었습니다.");
       } catch (err) {
@@ -2753,7 +2905,7 @@
       }
     }
 
-    async function openUserProfileModal(userId) {
+    async function openUserProfileModal(userId, initialCropFilter = null) {
       const modal = document.getElementById("user-profile-modal");
       const titleEl = document.getElementById("user-profile-modal-title");
       const bodyEl = document.getElementById("user-profile-modal-body");
@@ -2771,7 +2923,9 @@
           return;
         }
         state.viewedProfileData = data;
-        const firstCropId = (data.crops && data.crops.length > 0) ? String(data.crops[0].id) : "all";
+        const firstCropId = initialCropFilter
+          ? initialCropFilter
+          : ((data.crops && data.crops.length > 0) ? String(data.crops[0].id) : "all");
         const firstCropLogs = firstCropId === "all"
           ? (data.logs || [])
           : (data.logs || []).filter((l) => String(l.user_crop_id) === firstCropId);
