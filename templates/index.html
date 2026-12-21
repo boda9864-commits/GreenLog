@@ -642,7 +642,7 @@
             <img src="/static/assets/icon-back.svg" alt="" width="22" height="22" />
           </button>
           <span class="header-center-title">기록 등록</span>
-          <span class="step-indicator">1 / 2</span>
+          <span style="width:28px;"></span>
         `;
       } else if (state.screen === "inspect") {
         const view = state.inspectionView;
@@ -901,7 +901,7 @@
         <div class="section-block">
           <div class="section-header">
             <span class="section-title">작물 사진</span>
-            <span class="section-link">${state.draft.previewUrl ? "1장 첨부됨" : "AI 점검 시 필수"}</span>
+            <span class="section-link">${state.draft.previewUrl ? "1장 첨부됨" : "선택 사항"}</span>
           </div>
           <div class="photo-row">
             ${state.draft.previewUrl ? `
@@ -986,12 +986,9 @@
         </div>
 
         <div class="record-action-stack">
-          <button id="inspect-submit-btn" type="button" class="primary-btn tall" onclick="submitForInspection()">
-            <img src="/static/assets/icon-scan-white.svg" alt="" width="19" height="19" />
-            <span>저장하고 AI 점검</span>
-          </button>
-          <button id="direct-save-btn" type="button" class="secondary-action-btn" style="margin-bottom:0;" onclick="saveDirectToJournal()">
-            <span>물 주기 · 메모만 바로 일지 저장</span>
+          <button id="direct-save-btn" type="button" class="primary-btn tall" onclick="saveDirectToJournal()">
+            <img src="/static/assets/icon-check.svg" alt="" width="19" height="19" />
+            <span>성장 일지에 저장하기</span>
           </button>
         </div>
       `;
