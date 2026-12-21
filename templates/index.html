@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-7" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-8" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -2623,65 +2623,72 @@
       if (!me) return "";
       const isPublic = profileIsPublicDraft !== null ? profileIsPublicDraft : (me.is_public !== false);
       const avatarHtml = me.avatar_url
-        ? `<img class="profile-avatar-img" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)} 프로필" />`
-        : `<div class="profile-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
+        ? `<img id="profile-hero-avatar-img" class="profile-hero-avatar" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)} 프로필" />`
+        : `<div id="profile-hero-avatar-fallback" class="profile-hero-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
 
       return `
-        <div class="page-intro">
-          <span class="eyebrow">내 계정 및 공개 설정</span>
-          <h1 class="page-heading">${escapeHtml(me.nickname)}님의 프로필</h1>
-          <p class="page-sub">자기소개와 성장 일지 공개 여부를 설정할 수 있어요.</p>
-        </div>
-
-        <form class="profile-card" onsubmit="submitProfileUpdate(event)">
-          <div class="profile-avatar-row">
+        <form onsubmit="submitProfileUpdate(event)" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="profile-hero-card">
             ${avatarHtml}
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:15px;font-weight:800;color:var(--text-main);">${escapeHtml(me.nickname)}</div>
-              <div style="font-size:12px;color:var(--text-muted);word-break:break-all;">${escapeHtml(me.email || "")}</div>
-              <label style="display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--green-primary);cursor:pointer;">
-                프로필 사진 변경
-                <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="previewProfileAvatarSelected(this)" />
-              </label>
-              <span id="profile-avatar-filename" style="font-size:11px;color:var(--text-muted);margin-left:6px;"></span>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="profile-nickname-input">닉네임</label>
-            <input id="profile-nickname-input" class="field-input" type="text" value="${escapeHtml(me.nickname || "")}" required />
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="profile-region-input">지역 (선택)</label>
-            <input id="profile-region-input" class="field-input" type="text" value="${escapeHtml(me.region || "")}" placeholder="예: 익산시, 서울시 마포구" />
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="profile-bio-input">자기소개</label>
-            <textarea id="profile-bio-input" class="field-textarea" placeholder="키우고 있는 식물이나 재배 스타일을 자유롭게 소개해 보세요.">${escapeHtml(me.bio || "")}</textarea>
-          </div>
-
-          <div class="privacy-toggle-box">
             <div>
-              <p class="privacy-toggle-title">성장 일지 공개 설정</p>
-              <p class="privacy-toggle-desc">${isPublic ? "공개 중: 커뮤니티에서 내 프로필을 누른 사람이 내 성장 일지를 볼 수 있어요." : "비공개: 다른 사람이 내 프로필을 눌러도 성장 일지를 볼 수 없어요."}</p>
+              <div style="font-size:17px;font-weight:800;color:var(--text-main);">${escapeHtml(me.nickname)}</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${escapeHtml(me.email || "")}</div>
             </div>
-            <div class="privacy-segment" role="group" aria-label="성장 일지 공개 설정">
-              <button type="button" class="privacy-seg-btn ${isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(true)">공개</button>
-              <button type="button" class="privacy-seg-btn ${!isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(false)">비공개</button>
+            <label class="profile-photo-pill">
+              사진 변경
+              <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="previewProfileAvatarSelected(this)" />
+            </label>
+            <span id="profile-avatar-filename" style="font-size:11px;color:var(--text-muted);"></span>
+
+            <div class="profile-privacy-bar">
+              <div>
+                <div style="font-size:13px;font-weight:700;color:var(--text-main);">성장 일지 공개</div>
+                <div style="font-size:11px;color:var(--text-muted);">${isPublic ? "다른 재배자가 내 일지를 볼 수 있어요" : "나만 볼 수 있어요"}</div>
+              </div>
+              <div class="privacy-segment" role="group" aria-label="성장 일지 공개 설정">
+                <button type="button" class="privacy-seg-btn ${isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(true)">공개</button>
+                <button type="button" class="privacy-seg-btn ${!isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(false)">비공개</button>
+              </div>
             </div>
           </div>
 
-          <button id="profile-save-btn" type="submit" class="modal-primary-btn">프로필 저장하기</button>
+          <div class="profile-form-card">
+            <div class="field-group">
+              <label class="field-label" for="profile-nickname-input">닉네임</label>
+              <input id="profile-nickname-input" class="field-input" type="text" value="${escapeHtml(me.nickname || "")}" required />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="profile-region-input">지역 (선택)</label>
+              <input id="profile-region-input" class="field-input" type="text" value="${escapeHtml(me.region || "")}" placeholder="예: 익산시, 서울시 마포구" />
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="profile-bio-input">자기소개</label>
+              <textarea id="profile-bio-input" class="field-textarea" style="min-height:76px;" placeholder="키우는 식물이나 재배 스타일을 짧게 적어보세요.">${escapeHtml(me.bio || "")}</textarea>
+            </div>
+
+            <button id="profile-save-btn" type="submit" class="modal-primary-btn">저장하기</button>
+          </div>
         </form>
       `;
     }
 
     function previewProfileAvatarSelected(input) {
       const label = document.getElementById("profile-avatar-filename");
-      if (label && input.files && input.files[0]) {
-        label.textContent = input.files[0].name;
+      const file = input && input.files ? input.files[0] : null;
+      if (label && file) {
+        label.textContent = file.name;
+      }
+      if (file) {
+        const img = document.getElementById("profile-hero-avatar-img");
+        const fallback = document.getElementById("profile-hero-avatar-fallback");
+        const url = URL.createObjectURL(file);
+        if (img) {
+          img.src = url;
+        } else if (fallback) {
+          fallback.outerHTML = `<img id="profile-hero-avatar-img" class="profile-hero-avatar" src="${url}" alt="프로필 미리보기" />`;
+        }
       }
     }
 
@@ -2840,8 +2847,8 @@
         const targetMarketPosts = isMarketDoneTab ? completedMarketPosts : activeMarketPosts;
         const emptyMarketMsg = isMarketDoneTab ? "거래완료된 식물이 없어요." : "현재 거래중인 식물이 없어요.";
         const marketListHtml = targetMarketPosts.length === 0
-          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">${emptyMarketMsg}</p>`
-          : `<div style="display:flex;flex-direction:column;gap:8px;">
+          ? `<p class="page-sub" style="margin:10px 0;text-align:center;">${emptyMarketMsg}</p>`
+          : `<div class="user-profile-timeline">
               ${targetMarketPosts.map((mp) => {
                 const status = mp.market_status || "판매중";
                 const priceLabel = status === "나눔" || mp.price === 0
@@ -2850,7 +2857,7 @@
                       ? `${Number(mp.price).toLocaleString()}원`
                       : "가격 협의");
                 return `
-                  <div class="user-profile-log-item">
+                  <div class="user-profile-timeline-item">
                     <div class="market-meta-row" style="justify-content:space-between;">
                       <div style="display:flex;align-items:center;gap:6px;">
                         <span class="market-status-badge ${status === "거래완료" ? "done" : ""}">${escapeHtml(status)}</span>
@@ -2867,31 +2874,22 @@
             </div>`;
 
         journalSectionHtml = `
-          <div style="display:flex;gap:8px;">
-            <div class="field-group" style="flex:1.2;min-width:0;">
-              <label class="field-label" for="profile-crop-filter">식물 선택</label>
-              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
-                ${cropOptionsHtml}
-              </select>
-            </div>
-            <div class="field-group" style="flex:1;min-width:0;">
-              <label class="field-label" for="profile-month-filter">월 필터</label>
-              <select id="profile-month-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" disabled>
-                <option value="all">${isMarketDoneTab ? "장터 거래완료" : "장터 거래중"}</option>
-              </select>
-            </div>
+          <div class="user-profile-filters">
+            <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
+              ${cropOptionsHtml}
+            </select>
+            <select id="profile-month-filter" class="user-profile-select" aria-label="월 필터" disabled>
+              <option value="all">${isMarketDoneTab ? "장터 거래완료" : "장터 거래중"}</option>
+            </select>
           </div>
           ${marketListHtml}
         `;
       } else if (data.journal_hidden) {
         journalSectionHtml = `
-          <div style="display:flex;gap:8px;">
-            <div class="field-group" style="flex:1.2;min-width:0;">
-              <label class="field-label" for="profile-crop-filter">식물 선택</label>
-              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
-                ${cropOptionsHtml}
-              </select>
-            </div>
+          <div class="user-profile-filters">
+            <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
+              ${cropOptionsHtml}
+            </select>
           </div>
           <div class="user-profile-privacy-box">
             🔒 <strong>비공개 설정된 일지입니다</strong><br />
@@ -2916,13 +2914,13 @@
         ].join("");
 
         const logsListHtml = filteredLogs.length === 0
-          ? `<p class="page-sub" style="margin:6px 0;text-align:center;">선택한 조건에 맞는 성장 일지가 없어요.</p>`
-          : `<div style="display:flex;flex-direction:column;gap:8px;">
+          ? `<p class="page-sub" style="margin:10px 0;text-align:center;">선택한 조건에 맞는 성장 일지가 없어요.</p>`
+          : `<div class="user-profile-timeline">
               ${filteredLogs.map((log) => `
-                <div class="user-profile-log-item">
+                <div class="user-profile-timeline-item">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <strong style="font-size:13px;color:var(--text-main);">${escapeHtml(log.date_label)}</strong>
-                    <span class="header-pill header-pill-green">${escapeHtml(log.crop_name)} · ${log.day_number}일차</span>
+                    <span style="font-size:12px;font-weight:700;color:var(--text-main);">${escapeHtml(log.date_label)}</span>
+                    <span style="font-size:11px;font-weight:700;color:var(--green-primary);">${escapeHtml(log.crop_name)} · ${log.day_number}일차</span>
                   </div>
                   ${log.image_url ? `<img class="user-profile-log-img" src="${escapeHtml(log.image_url)}" alt="${escapeHtml(log.short_date_label)} 사진" />` : ""}
                   <div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(log.memo)}</div>
@@ -2931,19 +2929,13 @@
             </div>`;
 
         journalSectionHtml = `
-          <div style="display:flex;gap:8px;">
-            <div class="field-group" style="flex:1.2;min-width:0;">
-              <label class="field-label" for="profile-crop-filter">식물 선택</label>
-              <select id="profile-crop-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('crop', this.value)">
-                ${cropOptionsHtml}
-              </select>
-            </div>
-            <div class="field-group" style="flex:1;min-width:0;">
-              <label class="field-label" for="profile-month-filter">월 필터</label>
-              <select id="profile-month-filter" class="field-input" style="height:38px;padding:0 10px;font-size:12px;" onchange="updateUserProfileFilter('month', this.value)">
-                ${monthOptionsHtml}
-              </select>
-            </div>
+          <div class="user-profile-filters">
+            <select id="profile-crop-filter" class="user-profile-select" aria-label="식물 선택" onchange="updateUserProfileFilter('crop', this.value)">
+              ${cropOptionsHtml}
+            </select>
+            <select id="profile-month-filter" class="user-profile-select" aria-label="월 필터" onchange="updateUserProfileFilter('month', this.value)">
+              ${monthOptionsHtml}
+            </select>
           </div>
           ${logsListHtml}
         `;
@@ -2954,7 +2946,7 @@
           ${avatarHtml}
           <div style="flex:1;min-width:0;">
             <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
-            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")} · 키우는 식물 ${crops.length}종</div>
+            <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")} · 식물 ${crops.length}종</div>
           </div>
           ${!u.is_me ? `
             <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
@@ -2964,12 +2956,9 @@
           ` : ""}
         </div>
 
-        ${u.bio ? `<div class="user-profile-bio">${escapeHtml(u.bio)}</div>` : ""}
+        ${u.bio ? `<div class="user-profile-bio-clean">${escapeHtml(u.bio)}</div>` : ""}
 
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <span class="field-label">성장 일지</span>
-          ${journalSectionHtml}
-        </div>
+        ${journalSectionHtml}
       `;
     }
 
