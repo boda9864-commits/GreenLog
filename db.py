@@ -563,6 +563,8 @@ def ensure_auth_schema() -> None:
         if use_pg:
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT ''")
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 1")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watered INTEGER NOT NULL DEFAULT 0")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watering_amount TEXT NOT NULL DEFAULT ''")
             conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS care_tags TEXT NOT NULL DEFAULT '[]'")
@@ -595,6 +597,14 @@ def ensure_auth_schema() -> None:
         if "email_verified" not in cols:
             conn.execute(
                 "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"
+            )
+        if "bio" not in cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''"
+            )
+        if "is_public" not in cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1"
             )
 
         conn.execute(
@@ -957,12 +967,15 @@ def get_app_bootstrap(
 
     with get_conn() as conn:
         me_row = conn.execute(
-            "SELECT id, nickname, email, region FROM users WHERE id = ?",
+            "SELECT id, nickname, email, region, avatar_path, bio, is_public FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
         if me_row is None:
             return get_app_bootstrap(None)
         me = dict(me_row)
+        me["avatar_url"] = _normalize_asset_url(me.get("avatar_path"))
+        me["bio"] = me.get("bio") or ""
+        me["is_public"] = bool(me.get("is_public", 1))
 
         crop_rows = conn.execute(
             """
@@ -1263,7 +1276,7 @@ def list_recommended_growers(
     """같은 작물을 키우는 다른 재배자 목록을 조회합니다."""
     rows = conn.execute(
         """
-        SELECT u.id AS user_id, u.nickname, u.avatar_path,
+        SELECT u.id AS user_id, u.nickname, u.avatar_path, u.bio, u.is_public,
                uc.location, uc.started_at
         FROM user_crops uc
         JOIN users u ON uc.user_id = u.id
@@ -1701,3 +1714,134 @@ def delete_community_post(user_id: int, post_id: int) -> bool:
         )
         conn.commit()
     return cur.rowcount > 0
+
+
+def update_user_profile(
+    user_id: int,
+    nickname: str,
+    region: str,
+    bio: str,
+    is_public: bool,
+    avatar_path: str | None = None,
+) -> bool:
+    """사용자의 프로필 정보(닉네임, 지역, 자기소개, 일지 공개 여부, 프로필 사진)를 수정합니다."""
+    clean_nickname = nickname.strip()
+    if not clean_nickname:
+        raise ValueError("닉네임을 입력해 주세요.")
+    clean_region = region.strip()
+    clean_bio = bio.strip()
+    public_flag = 1 if is_public else 0
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, avatar_path FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        next_avatar = avatar_path if avatar_path is not None else (row["avatar_path"] or "")
+        conn.execute(
+            """
+            UPDATE users
+            SET nickname = ?, region = ?, bio = ?, is_public = ?, avatar_path = ?
+            WHERE id = ?
+            """,
+            (clean_nickname, clean_region, clean_bio, public_flag, next_avatar, user_id),
+        )
+        conn.commit()
+    return True
+
+
+def get_user_public_profile(target_user_id: int, viewer_user_id: int) -> dict[str, Any] | None:
+    """다른 사용자(또는 본인)의 프로필, 작물, 공개 설정에 따른 성장 일지를 조회합니다."""
+    with get_conn() as conn:
+        user_row = conn.execute(
+            "SELECT id, nickname, region, avatar_path, bio, is_public FROM users WHERE id = ?",
+            (target_user_id,),
+        ).fetchone()
+        if user_row is None:
+            return None
+
+        u = dict(user_row)
+        is_me = int(u["id"]) == int(viewer_user_id)
+        is_public = bool(u.get("is_public", 1))
+        journal_hidden = not is_public and not is_me
+
+        crop_rows = conn.execute(
+            """
+            SELECT uc.id, uc.nickname, uc.location, uc.started_at, uc.growth_stage,
+                   uc.hero_image_path, c.name AS crop_name
+            FROM user_crops uc
+            JOIN crops c ON uc.crop_id = c.id
+            WHERE uc.user_id = ?
+            ORDER BY uc.id ASC
+            """,
+            (target_user_id,),
+        ).fetchall()
+
+        crops: list[dict[str, Any]] = []
+        for crow in crop_rows:
+            citem = dict(crow)
+            crops.append(
+                {
+                    "id": citem["id"],
+                    "crop_name": citem["crop_name"],
+                    "nickname": citem["nickname"],
+                    "location": citem["location"],
+                    "growth_stage": citem["growth_stage"],
+                    "days_elapsed": compute_days_elapsed(citem["started_at"]),
+                    "hero_image_url": _normalize_asset_url(citem.get("hero_image_path")),
+                }
+            )
+
+        logs: list[dict[str, Any]] = []
+        if not journal_hidden:
+            log_rows = conn.execute(
+                """
+                SELECT gl.id, gl.user_crop_id, gl.log_date, gl.title, gl.image_path,
+                       gl.memo, gl.watered, gl.watering_amount, gl.care_tags,
+                       uc.nickname AS crop_nickname, uc.started_at, c.name AS crop_name
+                FROM growth_logs gl
+                JOIN user_crops uc ON gl.user_crop_id = uc.id
+                JOIN crops c ON uc.crop_id = c.id
+                WHERE uc.user_id = ?
+                ORDER BY gl.log_date DESC, gl.id DESC
+                LIMIT 50
+                """,
+                (target_user_id,),
+            ).fetchall()
+            for lrow in log_rows:
+                litem = dict(lrow)
+                logs.append(
+                    {
+                        "id": litem["id"],
+                        "user_crop_id": litem["user_crop_id"],
+                        "crop_name": litem["crop_name"],
+                        "crop_nickname": litem["crop_nickname"],
+                        "log_date": litem["log_date"],
+                        "date_label": format_korean_date(litem["log_date"]),
+                        "short_date_label": format_short_month_day(litem["log_date"]),
+                        "day_number": compute_days_elapsed(litem["started_at"], litem["log_date"]),
+                        "title": litem["title"] or (litem["memo"][:18] + ("..." if len(litem["memo"]) > 18 else "")),
+                        "image_url": _normalize_asset_url(litem.get("image_path")),
+                        "memo": litem["memo"],
+                        "watered": bool(litem.get("watered")),
+                        "watering_amount": litem.get("watering_amount") or "",
+                        "care_tags": _normalize_care_tags(litem.get("care_tags")),
+                    }
+                )
+
+    return {
+        "user": {
+            "id": int(u["id"]),
+            "nickname": u["nickname"],
+            "region": u.get("region") or "",
+            "bio": u.get("bio") or "",
+            "avatar_url": _normalize_asset_url(u.get("avatar_path")),
+            "is_public": is_public,
+            "is_me": is_me,
+        },
+        "journal_hidden": journal_hidden,
+        "crops": crops,
+        "logs": logs,
+    }

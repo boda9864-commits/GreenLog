@@ -24,6 +24,8 @@ POSTGRES_SCHEMA_STATEMENTS = [
         email_verified INTEGER NOT NULL DEFAULT 1,
         region TEXT NOT NULL DEFAULT '',
         avatar_path TEXT DEFAULT '',
+        bio TEXT NOT NULL DEFAULT '',
+        is_public INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
     )
     """,

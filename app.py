@@ -32,6 +32,7 @@ from db import (
     get_messages_between,
     get_uploaded_file_blob,
     get_user_by_session,
+    get_user_public_profile,
     insert_community_post,
     insert_message,
     insert_post_comment,
@@ -42,6 +43,7 @@ from db import (
     update_growth_log,
     update_user_crop,
     update_user_password,
+    update_user_profile,
     user_exists_by_email,
     user_owns_crop,
 )
@@ -654,3 +656,46 @@ def api_delete_post(
     return JSONResponse(
         {"ok": True, "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id)}
     )
+
+
+@app.patch("/api/profile")
+async def api_update_profile(
+    request: Request,
+    nickname: str = Form(...),
+    region: str = Form(""),
+    bio: str = Form(""),
+    is_public: str = Form("true"),
+    crop_id: int | None = Form(None),
+    photo: UploadFile | None = File(default=None),
+) -> JSONResponse:
+    user = _require_current_user(request)
+    avatar_path = await _save_uploaded_image(photo) if photo is not None and photo.filename else None
+    public_bool = is_public.strip().lower() in ("1", "true", "yes", "on")
+    try:
+        updated = update_user_profile(
+            user_id=user["id"],
+            nickname=nickname,
+            region=region,
+            bio=bio,
+            is_public=public_bool,
+            avatar_path=avatar_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
+    return JSONResponse(
+        {
+            "ok": True,
+            "bootstrap": get_app_bootstrap(user["id"], active_crop_id=crop_id),
+        }
+    )
+
+
+@app.get("/api/users/{target_user_id}/profile")
+def api_get_user_profile(request: Request, target_user_id: int) -> JSONResponse:
+    viewer = _require_current_user(request)
+    profile = get_user_public_profile(target_user_id=target_user_id, viewer_user_id=viewer["id"])
+    if profile is None:
+        raise HTTPException(status_code=404, detail="사용자 프로필을 찾을 수 없습니다.")
+    return JSONResponse(profile)

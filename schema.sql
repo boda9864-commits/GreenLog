@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
     email_verified INTEGER NOT NULL DEFAULT 0,   -- 이메일 인증 여부 (0: 미인증, 1: 인증완료)
     region TEXT DEFAULT '',                      -- 선택: 지역(예: 익산시)
     avatar_path TEXT NOT NULL DEFAULT '',        -- 프로필 사진 경로
+    bio TEXT NOT NULL DEFAULT '',                -- 자기소개
+    is_public INTEGER NOT NULL DEFAULT 1,        -- 일지 공개 여부 (1: 공개, 0: 비공개)
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

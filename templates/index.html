@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-2" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-3" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -54,6 +54,15 @@
             <img id="nav-icon-community" src="/static/assets/icon-people.svg" alt="" width="20" height="20" />
           </span>
           <span class="tab-label">커뮤니티</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="profile" onclick="navigateTo('profile')">
+          <span class="tab-icon-pill">
+            <svg id="nav-icon-profile" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"></path>
+            </svg>
+          </span>
+          <span class="tab-label">프로필</span>
         </button>
       </div>
       <div class="home-indicator" aria-hidden="true">
@@ -229,6 +238,17 @@
           <button type="button" class="modal-close-btn" onclick="closeCareTipsModal()">닫기</button>
         </div>
         <div id="care-tips-modal-body" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </div>
+
+    <!-- 모달 8: 다른 사용자 프로필 & 일지 보기 -->
+    <div id="user-profile-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="user-profile-modal-title">
+      <div class="modal-card" style="max-height:90%;overflow-y:auto;">
+        <div class="modal-header">
+          <p id="user-profile-modal-title" class="modal-title">재배자 프로필</p>
+          <button type="button" class="modal-close-btn" onclick="closeUserProfileModal()">닫기</button>
+        </div>
+        <div id="user-profile-modal-body" style="display:flex;flex-direction:column;gap:12px;"></div>
       </div>
     </div>
 
@@ -412,7 +432,7 @@
         const isActive = tab === activeTab;
         btn.classList.toggle("active", isActive);
         const img = document.getElementById(`nav-icon-${tab}`);
-        if (img && icons[tab]) {
+        if (img && img.tagName === "IMG" && icons[tab]) {
           img.src = `/static/assets/${isActive ? icons[tab][1] : icons[tab][0]}`;
         }
       });
@@ -503,6 +523,11 @@
         topBar.innerHTML = `
           <span class="brand-title">커뮤니티</span>
           ${cropName ? `<span class="header-pill header-pill-green">${escapeHtml(cropName)} 모임</span>` : ""}
+        `;
+      } else if (state.screen === "profile") {
+        topBar.innerHTML = `
+          <span class="brand-title">프로필</span>
+          <button type="button" class="logout-pill" onclick="logout()" title="로그아웃">로그아웃</button>
         `;
       }
     }
@@ -1103,13 +1128,15 @@
         ? growers.map((g, idx) => `
             ${idx > 0 ? '<div class="divider-line"></div>' : ""}
             <div class="grower-row">
-              ${g.avatar_url
-                ? `<img class="grower-avatar" src="${escapeHtml(g.avatar_url)}" alt="${escapeHtml(g.nickname)} 프로필" />`
-                : `<div class="grower-avatar-fallback">${escapeHtml((g.nickname || "?").slice(0, 1))}</div>`}
-              <div class="grower-info">
-                <span class="grower-name">${escapeHtml(g.nickname)}</span>
-                <span class="grower-meta">${escapeHtml(g.location)} · ${g.days_elapsed}일차</span>
-              </div>
+              <button type="button" class="profile-link-row" onclick="openUserProfileModal(${g.user_id})" title="${escapeHtml(g.nickname)} 프로필 보기">
+                ${g.avatar_url
+                  ? `<img class="grower-avatar" src="${escapeHtml(g.avatar_url)}" alt="${escapeHtml(g.nickname)} 프로필" />`
+                  : `<div class="grower-avatar-fallback">${escapeHtml((g.nickname || "?").slice(0, 1))}</div>`}
+                <div class="grower-info">
+                  <span class="grower-name">${escapeHtml(g.nickname)}</span>
+                  <span class="grower-meta">${escapeHtml(g.location)} · ${g.days_elapsed}일차</span>
+                </div>
+              </button>
               <button type="button" class="chat-open-btn" onclick="openChatModal(${g.user_id}, '${escapeHtml(g.nickname)}')">
                 <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
                 <span>대화하기</span>
@@ -1122,7 +1149,7 @@
         const isCommentsOpen = state.openCommentPosts.has(post.id);
         const commentsHtml = (post.comments || []).map((c) => `
           <div class="comment-item" style="display:flex;align-items:center;gap:6px;">
-            <span class="comment-author">${escapeHtml(c.author_nickname)}</span>
+            <button type="button" class="comment-author profile-link-inline" onclick="openUserProfileModal(${c.user_id})">${escapeHtml(c.author_nickname)}</button>
             <span style="flex:1;min-width:0;word-break:break-word;">${escapeHtml(c.content)}</span>
             ${c.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deleteComment(${c.id})">삭제</button>` : ""}
           </div>
@@ -1131,7 +1158,10 @@
         return `
           <article class="post-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span class="post-meta">${escapeHtml(post.author_nickname)} · ${escapeHtml(post.time_label)}</span>
+              <span class="post-meta">
+                <button type="button" class="profile-link-inline" onclick="openUserProfileModal(${post.user_id})">${escapeHtml(post.author_nickname)}</button>
+                · ${escapeHtml(post.time_label)}
+              </span>
               ${post.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deletePost(${post.id})">삭제</button>` : ""}
             </div>
             <h2 class="post-title">${escapeHtml(post.title)}</h2>
@@ -1318,6 +1348,7 @@
         journal: "journal",
         inspect: "inspect",
         community: "community",
+        profile: "profile",
       };
       updateBottomNav(tabMap[state.screen] || "home");
       renderTopBar();
@@ -1327,6 +1358,7 @@
       else if (state.screen === "inspect") body.innerHTML = renderInspectScreen();
       else if (state.screen === "journal") body.innerHTML = renderJournalScreen();
       else if (state.screen === "community") body.innerHTML = renderCommunityScreen();
+      else if (state.screen === "profile") body.innerHTML = renderProfileScreen();
     }
 
     function switchInspectTab(tab) {
@@ -2299,6 +2331,230 @@
       state.bootstrap = data.bootstrap;
       render();
       showToast("게시글이 삭제되었습니다.");
+    }
+
+    let profileIsPublicDraft = null;
+
+    function renderProfileScreen() {
+      const me = state.bootstrap.me;
+      if (!me) return "";
+      const isPublic = profileIsPublicDraft !== null ? profileIsPublicDraft : (me.is_public !== false);
+      const avatarHtml = me.avatar_url
+        ? `<img class="profile-avatar-img" src="${escapeHtml(me.avatar_url)}" alt="${escapeHtml(me.nickname)} 프로필" />`
+        : `<div class="profile-avatar-fallback">${escapeHtml((me.nickname || "?").slice(0, 1))}</div>`;
+
+      return `
+        <div class="page-intro">
+          <span class="eyebrow">내 계정 및 공개 설정</span>
+          <h1 class="page-heading">${escapeHtml(me.nickname)}님의 프로필</h1>
+          <p class="page-sub">자기소개와 성장 일지 공개 여부를 설정할 수 있어요.</p>
+        </div>
+
+        <form class="profile-card" onsubmit="submitProfileUpdate(event)">
+          <div class="profile-avatar-row">
+            ${avatarHtml}
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:15px;font-weight:800;color:var(--text-main);">${escapeHtml(me.nickname)}</div>
+              <div style="font-size:12px;color:var(--text-muted);word-break:break-all;">${escapeHtml(me.email || "")}</div>
+              <label style="display:inline-block;margin-top:6px;font-size:11px;font-weight:700;color:var(--green-primary);cursor:pointer;">
+                프로필 사진 변경
+                <input id="profile-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="previewProfileAvatarSelected(this)" />
+              </label>
+              <span id="profile-avatar-filename" style="font-size:11px;color:var(--text-muted);margin-left:6px;"></span>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="profile-nickname-input">닉네임</label>
+            <input id="profile-nickname-input" class="field-input" type="text" value="${escapeHtml(me.nickname || "")}" required />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="profile-region-input">지역 (선택)</label>
+            <input id="profile-region-input" class="field-input" type="text" value="${escapeHtml(me.region || "")}" placeholder="예: 익산시, 서울시 마포구" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="profile-bio-input">자기소개</label>
+            <textarea id="profile-bio-input" class="field-textarea" placeholder="키우고 있는 식물이나 재배 스타일을 자유롭게 소개해 보세요.">${escapeHtml(me.bio || "")}</textarea>
+          </div>
+
+          <div class="privacy-toggle-box">
+            <div>
+              <p class="privacy-toggle-title">성장 일지 공개 설정</p>
+              <p class="privacy-toggle-desc">${isPublic ? "공개 중: 커뮤니티에서 내 프로필을 누른 사람이 내 성장 일지를 볼 수 있어요." : "비공개: 다른 사람이 내 프로필을 눌러도 성장 일지를 볼 수 없어요."}</p>
+            </div>
+            <div class="privacy-segment" role="group" aria-label="성장 일지 공개 설정">
+              <button type="button" class="privacy-seg-btn ${isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(true)">공개</button>
+              <button type="button" class="privacy-seg-btn ${!isPublic ? "active" : ""}" onclick="setProfilePrivacyDraft(false)">비공개</button>
+            </div>
+          </div>
+
+          <button id="profile-save-btn" type="submit" class="modal-primary-btn">프로필 저장하기</button>
+        </form>
+      `;
+    }
+
+    function previewProfileAvatarSelected(input) {
+      const label = document.getElementById("profile-avatar-filename");
+      if (label && input.files && input.files[0]) {
+        label.textContent = input.files[0].name;
+      }
+    }
+
+    function setProfilePrivacyDraft(isPublic) {
+      profileIsPublicDraft = isPublic;
+      render();
+    }
+
+    async function submitProfileUpdate(event) {
+      event.preventDefault();
+      const me = state.bootstrap.me;
+      if (!me) return;
+      const btn = document.getElementById("profile-save-btn");
+      const nickname = document.getElementById("profile-nickname-input").value.trim();
+      const region = document.getElementById("profile-region-input").value.trim();
+      const bio = document.getElementById("profile-bio-input").value.trim();
+      const photoInput = document.getElementById("profile-avatar-input");
+      const isPublic = profileIsPublicDraft !== null ? profileIsPublicDraft : (me.is_public !== false);
+
+      if (!nickname) {
+        showToast("닉네임을 입력해 주세요.");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("nickname", nickname);
+      formData.append("region", region);
+      formData.append("bio", bio);
+      formData.append("is_public", isPublic ? "true" : "false");
+      if (state.bootstrap.my_crop?.id) {
+        formData.append("crop_id", String(state.bootstrap.my_crop.id));
+      }
+      if (photoInput && photoInput.files && photoInput.files[0]) {
+        formData.append("photo", photoInput.files[0]);
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "저장 중...";
+      }
+      try {
+        const res = await fetch("/api/profile", {
+          method: "PATCH",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || "프로필 저장에 실패했습니다.");
+          return;
+        }
+        profileIsPublicDraft = null;
+        state.bootstrap = data.bootstrap;
+        render();
+        showToast("프로필이 저장되었습니다.");
+      } catch (err) {
+        showToast("프로필 저장 중 오류가 발생했습니다.");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "프로필 저장하기";
+        }
+      }
+    }
+
+    async function openUserProfileModal(userId) {
+      const modal = document.getElementById("user-profile-modal");
+      const titleEl = document.getElementById("user-profile-modal-title");
+      const bodyEl = document.getElementById("user-profile-modal-body");
+      if (!modal || !bodyEl) return;
+
+      if (titleEl) titleEl.textContent = "재배자 프로필";
+      bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">프로필을 불러오는 중...</p>`;
+      modal.classList.remove("hidden");
+
+      try {
+        const res = await fetch(`/api/users/${userId}/profile`);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.user) {
+          bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">${escapeHtml(data.detail || "프로필을 불러올 수 없습니다.")}</p>`;
+          return;
+        }
+        const u = data.user;
+        if (titleEl) titleEl.textContent = `${u.nickname}님의 프로필`;
+
+        const avatarHtml = u.avatar_url
+          ? `<img class="profile-avatar-img" src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.nickname)} 프로필" />`
+          : `<div class="profile-avatar-fallback">${escapeHtml((u.nickname || "?").slice(0, 1))}</div>`;
+
+        const cropsHtml = (data.crops || []).length > 0
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${data.crops.map((c) => `<span class="header-pill header-pill-green">${escapeHtml(c.crop_name)} · ${c.days_elapsed}일차</span>`).join("")}
+            </div>`
+          : `<p class="page-sub" style="margin:0;">아직 등록된 식물이 없어요.</p>`;
+
+        let journalHtml = "";
+        if (data.journal_hidden) {
+          journalHtml = `
+            <div class="user-profile-privacy-box">
+              🔒 <strong>비공개 설정된 일지입니다</strong><br />
+              이 재배자가 성장 일지를 비공개로 설정해 열람할 수 없어요.
+            </div>
+          `;
+        } else if ((data.logs || []).length === 0) {
+          journalHtml = `<p class="page-sub" style="margin:0;">아직 등록된 성장 일지가 없어요.</p>`;
+        } else {
+          journalHtml = `
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${data.logs.map((log) => `
+                <div class="user-profile-log-item">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <strong style="font-size:13px;color:var(--text-main);">${escapeHtml(log.date_label)}</strong>
+                    <span class="header-pill header-pill-green">${escapeHtml(log.crop_name)} · ${log.day_number}일차</span>
+                  </div>
+                  ${log.image_url ? `<img class="user-profile-log-img" src="${escapeHtml(log.image_url)}" alt="${escapeHtml(log.short_date_label)} 사진" />` : ""}
+                  <div style="font-size:13px;color:var(--text-main);line-height:1.45;">${escapeHtml(log.memo)}</div>
+                </div>
+              `).join("")}
+            </div>
+          `;
+        }
+
+        bodyEl.innerHTML = `
+          <div class="user-profile-header">
+            ${avatarHtml}
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:16px;font-weight:800;color:var(--text-main);">${escapeHtml(u.nickname)}</div>
+              <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(u.region || "지역 미설정")}</div>
+            </div>
+            ${!u.is_me ? `
+              <button type="button" class="chat-open-btn" onclick="closeUserProfileModal(); openChatModal(${u.id}, '${escapeHtml(u.nickname)}')">
+                <img src="/static/assets/icon-chat-green.svg" alt="" width="14" height="14" />
+                <span>대화하기</span>
+              </button>
+            ` : ""}
+          </div>
+
+          <div class="user-profile-bio">${u.bio ? escapeHtml(u.bio) : '<span style="color:var(--text-muted);">등록된 자기소개가 없어요.</span>'}</div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <span class="field-label">키우는 식물</span>
+            ${cropsHtml}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="field-label">성장 일지</span>
+            ${journalHtml}
+          </div>
+        `;
+      } catch (err) {
+        bodyEl.innerHTML = `<p class="page-sub" style="text-align:center;padding:16px 0;">프로필을 불러오는 중 오류가 발생했습니다.</p>`;
+      }
+    }
+
+    function closeUserProfileModal() {
+      const modal = document.getElementById("user-profile-modal");
+      if (modal) modal.classList.add("hidden");
     }
 
     updateStatusClock();
