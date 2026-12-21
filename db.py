@@ -1480,7 +1480,11 @@ def delete_growth_log(user_id: int, log_id: int) -> bool:
                 "SELECT COUNT(*) FROM user_crops WHERE hero_image_path = ?",
                 (image_path,),
             ).fetchone()[0]
-            if used_in_logs == 0 and used_in_crops == 0:
+            used_in_posts = conn.execute(
+                "SELECT COUNT(*) FROM community_posts WHERE image_path = ?",
+                (image_path,),
+            ).fetchone()[0]
+            if used_in_logs == 0 and used_in_crops == 0 and used_in_posts == 0:
                 target = DATA_DIR / "uploads" / Path(image_path).name
                 if target.is_file():
                     target.unlink(missing_ok=True)
@@ -1524,16 +1528,40 @@ def insert_message(sender_id: int, receiver_id: int, crop_id: int, content: str)
     return dict(row)
 
 
-def insert_community_post(user_id: int, crop_id: int, title: str, content: str) -> int:
-    """새 커뮤니티 경험 공유 글을 DB에 저장합니다."""
+def insert_community_post(
+    user_id: int,
+    crop_id: int,
+    title: str,
+    content: str,
+    growth_log_id: int | None = None,
+    image_path: str = "",
+) -> int:
+    """새 커뮤니티 경험 공유 글을 DB에 저장합니다 (성장 일지·사진 연동 지원)."""
+    clean_image = (image_path or "").strip()
+    verified_log_id: int | None = None
     with get_conn() as conn:
+        if growth_log_id is not None:
+            row = conn.execute(
+                """
+                SELECT gl.id, gl.image_path
+                FROM growth_logs gl
+                JOIN user_crops uc ON gl.user_crop_id = uc.id
+                WHERE gl.id = ? AND uc.user_id = ?
+                """,
+                (growth_log_id, user_id),
+            ).fetchone()
+            if row is not None:
+                verified_log_id = int(row["id"])
+                if not clean_image:
+                    clean_image = row["image_path"] or ""
+
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO community_posts (user_id, crop_id, title, content)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO community_posts (user_id, crop_id, growth_log_id, title, content, image_path)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (user_id, crop_id, title.strip(), content.strip()),
+            (user_id, crop_id, verified_log_id, title.strip(), content.strip(), clean_image),
         )
         post_id = int(cur.lastrowid)
         conn.commit()

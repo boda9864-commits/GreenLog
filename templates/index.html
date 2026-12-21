@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20261221-1" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261221-2" />
 </head>
 <body>
   <main class="phone-shell" aria-label="그린로그 앱">
@@ -99,8 +99,12 @@
           <p id="post-modal-title" class="modal-title">경험 공유 글쓰기</p>
           <button type="button" class="modal-close-btn" onclick="closePostModal()">닫기</button>
         </div>
-        <p class="modal-sub">방울토마토를 키우며 발견한 변화나 질문을 나눠보세요.</p>
+        <p id="post-modal-sub" class="modal-sub">키우며 발견한 변화나 질문을 나눠보세요.</p>
         <form id="post-form" onsubmit="submitNewPost(event)" style="display: flex; flex-direction: column; gap: 10px;">
+          <div id="post-photo-preview-wrap" class="post-modal-photo-wrap hidden">
+            <img id="post-photo-preview-img" class="post-modal-photo-img" src="" alt="공유할 일지 사진" />
+            <button type="button" class="post-modal-photo-remove" onclick="clearPostDraftPhoto()">사진 빼기</button>
+          </div>
           <input id="post-title-input" class="modal-field-input" type="text" placeholder="제목 (예: 잎 끝이 조금 마를 때)" required />
           <textarea id="post-content-input" class="modal-field-textarea" placeholder="내용을 입력하세요." required></textarea>
           <button type="submit" class="modal-primary-btn">게시하기</button>
@@ -273,6 +277,7 @@
       activeChatPeer: null,
       chatPollTimer: null,
       lastChatSignature: "",
+      postDraft: { growthLogId: null, imagePath: "", imageUrl: "" },
       openCommentPosts: new Set(),
       likingPosts: new Set(),
     };
@@ -1006,6 +1011,7 @@
                     <span class="timeline-date">${escapeHtml(log.date_label)}</span>
                     <div style="display:flex;align-items:center;gap:6px;">
                       <span class="timeline-day">${log.day_number}일차</span>
+                      <button type="button" class="timeline-share-btn" onclick="openShareLogModal(${log.id})">공유</button>
                       <button type="button" class="timeline-edit-btn" onclick="openEditLogModal(${log.id})">수정</button>
                       <button type="button" class="timeline-delete-btn" onclick="deleteJournalLog(${log.id})">삭제</button>
                     </div>
@@ -1129,6 +1135,7 @@
               ${post.user_id === meId ? `<button type="button" class="comment-delete-btn" onclick="deletePost(${post.id})">삭제</button>` : ""}
             </div>
             <h2 class="post-title">${escapeHtml(post.title)}</h2>
+            ${post.image_url ? `<img class="post-photo-img" src="${escapeHtml(post.image_url)}" alt="${escapeHtml(post.title)} 사진" />` : ""}
             <p class="post-body">${escapeHtml(post.content)}</p>
             <div class="post-actions">
               <button type="button" class="post-action-btn ${post.liked_by_me ? "liked" : ""}" onclick="likePost(${post.id})" aria-pressed="${post.liked_by_me ? "true" : "false"}">
@@ -2123,7 +2130,52 @@
     }
 
     function openPostModal() {
+      const cropName = state.bootstrap.my_crop?.crop_name || "식물";
+      state.postDraft = { growthLogId: null, imagePath: "", imageUrl: "" };
+      document.getElementById("post-modal-title").textContent = "경험 공유 글쓰기";
+      const subEl = document.getElementById("post-modal-sub");
+      if (subEl) subEl.textContent = `${cropName}을(를) 키우며 발견한 변화나 질문을 나눠보세요.`;
+      document.getElementById("post-title-input").value = "";
+      document.getElementById("post-content-input").value = "";
+      renderPostModalPhoto();
       document.getElementById("post-modal").classList.remove("hidden");
+    }
+
+    function openShareLogModal(logId) {
+      const target = (state.bootstrap.logs || []).find((l) => l.id === logId);
+      if (!target) return;
+      const cropName = state.bootstrap.my_crop?.crop_name || "식물";
+      state.postDraft = {
+        growthLogId: target.id,
+        imagePath: target.image_path || "",
+        imageUrl: target.image_url || "",
+      };
+      document.getElementById("post-modal-title").textContent = "성장 일지 경험 공유";
+      const subEl = document.getElementById("post-modal-sub");
+      if (subEl) subEl.textContent = `${target.date_label} (${target.day_number}일차) 기록을 ${cropName} 모임에 올립니다.`;
+      document.getElementById("post-title-input").value = target.title || `${cropName} ${target.day_number}일차 기록`;
+      document.getElementById("post-content-input").value = target.memo || "";
+      renderPostModalPhoto();
+      document.getElementById("post-modal").classList.remove("hidden");
+    }
+
+    function renderPostModalPhoto() {
+      const wrap = document.getElementById("post-photo-preview-wrap");
+      const img = document.getElementById("post-photo-preview-img");
+      if (!wrap || !img) return;
+      if (state.postDraft.imageUrl) {
+        img.src = state.postDraft.imageUrl;
+        wrap.classList.remove("hidden");
+      } else {
+        img.src = "";
+        wrap.classList.add("hidden");
+      }
+    }
+
+    function clearPostDraftPhoto() {
+      state.postDraft.imagePath = "";
+      state.postDraft.imageUrl = "";
+      renderPostModalPhoto();
     }
 
     function closePostModal() {
@@ -2136,6 +2188,8 @@
       const content = document.getElementById("post-content-input").value.trim();
       if (!title || !content) return;
 
+      const sharedFromJournal = Boolean(state.postDraft.growthLogId);
+      const hasPhoto = Boolean(state.postDraft.imagePath);
       const res = await fetch("/api/posts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2144,16 +2198,24 @@
           content,
           crop_id: state.bootstrap.my_crop?.crop_id || 1,
           user_crop_id: state.bootstrap.my_crop?.id || null,
+          growth_log_id: state.postDraft.growthLogId,
+          image_path: state.postDraft.imagePath || "",
         }),
       });
       if (res.ok) {
         const data = await res.json();
         state.bootstrap = data.bootstrap;
+        state.postDraft = { growthLogId: null, imagePath: "", imageUrl: "" };
         document.getElementById("post-title-input").value = "";
         document.getElementById("post-content-input").value = "";
+        renderPostModalPhoto();
         closePostModal();
-        render();
-        showToast("경험 공유 글이 등록되었습니다.");
+        if (sharedFromJournal) {
+          navigateTo("community");
+        } else {
+          render();
+        }
+        showToast(hasPhoto ? "사진과 함께 경험 공유에 등록되었습니다." : "경험 공유 글이 등록되었습니다.");
       }
     }
 

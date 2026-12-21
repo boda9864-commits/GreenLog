@@ -2097,6 +2097,52 @@ button {
   background: var(--danger-bg);
 }
 
+.timeline-share-btn {
+  border: 1px solid #cce3cd;
+  background: var(--green-soft);
+  color: var(--green-primary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.post-photo-img {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
+  object-fit: cover;
+  display: block;
+  border: 1px solid var(--border-soft);
+}
+
+.post-modal-photo-wrap {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+}
+
+.post-modal-photo-img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  display: block;
+}
+
+.post-modal-photo-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: none;
+  background: rgba(25, 45, 34, 0.72);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+
 @media (max-width: 430px) {
   body {
     padding: 0;

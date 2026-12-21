@@ -146,6 +146,8 @@ class PostPayload(BaseModel):
     content: str
     crop_id: int = 1
     user_crop_id: int | None = None
+    growth_log_id: int | None = None
+    image_path: str = ""
 
 
 class CommentPayload(BaseModel):
@@ -560,6 +562,8 @@ def api_create_post(request: Request, payload: PostPayload) -> JSONResponse:
         crop_id=payload.crop_id,
         title=payload.title,
         content=payload.content,
+        growth_log_id=payload.growth_log_id,
+        image_path=payload.image_path,
     )
     return JSONResponse(
         {
