@@ -2313,15 +2313,11 @@ button {
 }
 
 .board-tabs-scroll {
+  flex-shrink: 0;
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 2px 0 6px;
-  scrollbar-width: none;
-}
-
-.board-tabs-scroll::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 2px 0 4px;
 }
 
 .board-tab-pill {
