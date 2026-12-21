@@ -7,9 +7,17 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 from typing import Any, Iterator
+
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:
+    psycopg = None  # type: ignore[assignment]
+    dict_row = None  # type: ignore[assignment]
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = (
@@ -18,6 +26,38 @@ DATA_DIR = (
     else BASE_DIR
 )
 DB_PATH = DATA_DIR / "greenlog.db"
+ENV_PATH = BASE_DIR / ".env"
+
+_SERIAL_PK_TABLES = {
+    "users",
+    "crops",
+    "user_crops",
+    "growth_logs",
+    "ai_inspections",
+    "community_messages",
+    "community_posts",
+    "community_comments",
+    "email_verifications",
+}
+
+
+def get_database_url() -> str:
+    """환경 변수 또는 `.env`에서 PostgreSQL DATABASE_URL을 읽어옵니다."""
+    url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not url and ENV_PATH.is_file():
+        for raw_line in ENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if line.startswith("DATABASE_URL="):
+                url = line.split("=", 1)[1].strip().strip('"').strip("'")
+                break
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def is_postgres_enabled() -> bool:
+    """외부 PostgreSQL DB 사용 여부를 반환합니다."""
+    return bool(get_database_url())
 
 WEEKDAY_KO = ["월", "화", "수", "목", "금", "토", "일"]
 PBKDF2_ITERATIONS = 100_000
@@ -365,9 +405,117 @@ def get_crop_care_tips(crop_name: str, growth_stage: str = "") -> dict[str, Any]
     }
 
 
+def _translate_sql_for_postgres(sql: str) -> tuple[str, bool]:
+    """SQLite 스타일 쿼리를 PostgreSQL(psycopg) 호환 SQL로 변환합니다."""
+    pg_sql = sql.replace("?", "%s")
+    upper = pg_sql.lstrip().upper()
+    if upper.startswith("INSERT OR IGNORE INTO CROPS"):
+        pg_sql = re.sub(
+            r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+",
+            "INSERT INTO ",
+            pg_sql,
+            flags=re.IGNORECASE,
+        )
+        pg_sql = pg_sql.rstrip().rstrip(";") + " ON CONFLICT (name) DO NOTHING"
+        return pg_sql, False
+    if upper.startswith("INSERT OR IGNORE INTO"):
+        pg_sql = re.sub(
+            r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+",
+            "INSERT INTO ",
+            pg_sql,
+            flags=re.IGNORECASE,
+        )
+        pg_sql = pg_sql.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return pg_sql, False
+
+    m = re.match(r"^\s*INSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", pg_sql, flags=re.IGNORECASE)
+    if (
+        m
+        and m.group(1).lower() in _SERIAL_PK_TABLES
+        and "RETURNING" not in upper
+        and "ON CONFLICT" not in upper
+    ):
+        pg_sql = pg_sql.rstrip().rstrip(";") + " RETURNING id"
+        return pg_sql, True
+    return pg_sql, False
+
+
+class _PgCursorWrapper:
+    """psycopg 커서를 sqlite3.Cursor와 동일한 인터페이스로 감쌉니다."""
+
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+        self.lastrowid: int | None = None
+        self.rowcount: int = 0
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> "_PgCursorWrapper":
+        pg_sql, returns_id = _translate_sql_for_postgres(sql)
+        self._cur.execute(pg_sql, params)
+        self.rowcount = self._cur.rowcount
+        if returns_id:
+            row = self._cur.fetchone()
+            self.lastrowid = int(row["id"]) if row and "id" in row else None
+        else:
+            self.lastrowid = None
+        return self
+
+    def executemany(self, sql: str, seq: list[tuple[Any, ...]]) -> "_PgCursorWrapper":
+        pg_sql, _ = _translate_sql_for_postgres(sql)
+        if pg_sql.endswith(" RETURNING id"):
+            pg_sql = pg_sql[: -len(" RETURNING id")]
+        self._cur.executemany(pg_sql, seq)
+        self.rowcount = self._cur.rowcount
+        return self
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> list[Any]:
+        return self._cur.fetchall()
+
+
+class _PgConnWrapper:
+    """psycopg 연결을 sqlite3.Connection과 동일한 인터페이스로 감쌉니다."""
+
+    def __init__(self, raw_conn: Any) -> None:
+        self._conn = raw_conn
+
+    def cursor(self) -> _PgCursorWrapper:
+        return _PgCursorWrapper(self._conn.cursor(row_factory=dict_row))
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> _PgCursorWrapper:
+        cur = self.cursor()
+        return cur.execute(sql, params)
+
+    def executemany(self, sql: str, seq: list[tuple[Any, ...]]) -> _PgCursorWrapper:
+        cur = self.cursor()
+        return cur.executemany(sql, seq)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
 @contextmanager
-def get_conn() -> Iterator[sqlite3.Connection]:
-    """SQLite 연결을 열고 dict처럼 컬럼명으로 읽을 수 있도록 row_factory를 설정합니다."""
+def get_conn() -> Iterator[Any]:
+    """DATABASE_URL이 있으면 PostgreSQL, 없으면 로컬 SQLite 연결을 엽니다."""
+    db_url = get_database_url()
+    if db_url:
+        if psycopg is None:
+            raise RuntimeError("psycopg 패키지가 설치되어 있지 않습니다.")
+        raw_conn = psycopg.connect(db_url, row_factory=dict_row)
+        conn = _PgConnWrapper(raw_conn)
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -407,10 +555,25 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 def ensure_auth_schema() -> None:
-    """기존 DB 데이터를 유지한 채 회원가입/로그인/메일인증용 컬럼과 테이블을 보강합니다."""
-    if not DB_PATH.exists():
+    """기존 DB 데이터를 유지한 채 회원가입/로그인/관리용 컬럼과 테이블을 보강합니다."""
+    use_pg = is_postgres_enabled()
+    if not use_pg and not DB_PATH.exists():
         return
     with get_conn() as conn:
+        if use_pg:
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1")
+            conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watered INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS watering_amount TEXT NOT NULL DEFAULT ''")
+            conn.execute("ALTER TABLE growth_logs ADD COLUMN IF NOT EXISTS care_tags TEXT NOT NULL DEFAULT '[]'")
+            for crop_name, desc, guide in DEFAULT_CROPS:
+                conn.execute(
+                    "INSERT OR IGNORE INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
+                    (crop_name, desc, guide),
+                )
+            conn.commit()
+            return
+
         cols = {
             row["name"]
             for row in conn.execute("PRAGMA table_info(users)").fetchall()
@@ -1403,7 +1566,7 @@ def toggle_post_like(post_id: int, user_id: int) -> dict[str, Any] | None:
                 (post_id, user_id),
             )
             conn.execute(
-                "UPDATE community_posts SET likes_count = MAX(0, likes_count - 1) WHERE id = ?",
+                "UPDATE community_posts SET likes_count = CASE WHEN likes_count > 0 THEN likes_count - 1 ELSE 0 END WHERE id = ?",
                 (post_id,),
             )
             liked = False

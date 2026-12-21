@@ -34,6 +34,7 @@ from db import (
     insert_community_post,
     insert_message,
     insert_post_comment,
+    is_postgres_enabled,
     save_growth_log_with_inspection,
     toggle_post_like,
     update_growth_log,
@@ -63,7 +64,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 @app.on_event("startup")
 def on_startup() -> None:
-    if not DB_PATH.exists():
+    if is_postgres_enabled() or not DB_PATH.exists():
         init_database(seed_demo=False)
     ensure_auth_schema()
 

@@ -7,12 +7,135 @@ import json
 from pathlib import Path
 import sqlite3
 
-from db import DATA_DIR, DEFAULT_CROPS, hash_password
+from db import DATA_DIR, DEFAULT_CROPS, get_conn, hash_password, is_postgres_enabled
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = DATA_DIR / "greenlog.db"
 SCHEMA_PATH = BASE_DIR / "schema.sql"
 UPLOADS_DIR = DATA_DIR / "uploads"
+
+POSTGRES_SCHEMA_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        nickname TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL DEFAULT '',
+        email_verified INTEGER NOT NULL DEFAULT 1,
+        region TEXT NOT NULL DEFAULT '',
+        avatar_path TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS crops (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        description TEXT NOT NULL DEFAULT '',
+        care_guide TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS user_crops (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        crop_id INTEGER NOT NULL REFERENCES crops(id) ON DELETE RESTRICT,
+        nickname TEXT NOT NULL DEFAULT '',
+        location TEXT NOT NULL DEFAULT '베란다',
+        started_at TEXT NOT NULL,
+        growth_stage TEXT NOT NULL DEFAULT '생장기',
+        hero_image_path TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS growth_logs (
+        id SERIAL PRIMARY KEY,
+        user_crop_id INTEGER NOT NULL REFERENCES user_crops(id) ON DELETE CASCADE,
+        log_date TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        image_path TEXT NOT NULL DEFAULT '',
+        memo TEXT NOT NULL DEFAULT '',
+        watered INTEGER NOT NULL DEFAULT 0,
+        watering_amount TEXT NOT NULL DEFAULT '',
+        care_tags TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS ai_inspections (
+        id SERIAL PRIMARY KEY,
+        growth_log_id INTEGER NOT NULL UNIQUE REFERENCES growth_logs(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('normal', 'caution', 'retake_needed')),
+        badge_label TEXT NOT NULL,
+        headline TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        check_items_json TEXT NOT NULL DEFAULT '[]',
+        guidance TEXT NOT NULL DEFAULT '',
+        disclaimer TEXT NOT NULL DEFAULT '참고용 결과이며 병해를 확정하지 않습니다',
+        raw_response TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS community_messages (
+        id SERIAL PRIMARY KEY,
+        sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        receiver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        crop_id INTEGER NOT NULL REFERENCES crops(id) ON DELETE CASCADE,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS community_posts (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        crop_id INTEGER NOT NULL REFERENCES crops(id) ON DELETE CASCADE,
+        growth_log_id INTEGER REFERENCES growth_logs(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        image_path TEXT DEFAULT '',
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS community_comments (
+        id SERIAL PRIMARY KEY,
+        post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sessions (
+        token TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS email_verifications (
+        id SERIAL PRIMARY KEY,
+        email TEXT NOT NULL,
+        purpose TEXT NOT NULL CHECK (purpose IN ('signup', 'reset_password')),
+        code TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS post_likes (
+        post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL DEFAULT TO_CHAR(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS'),
+        PRIMARY KEY (post_id, user_id)
+    )
+    """,
+]
 
 
 def seed_sample_data(conn: sqlite3.Connection) -> None:
@@ -231,8 +354,18 @@ def seed_sample_data(conn: sqlite3.Connection) -> None:
 
 
 def init_database(reset: bool = False, seed_demo: bool = True) -> None:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    if is_postgres_enabled():
+        with get_conn() as conn:
+            for stmt in POSTGRES_SCHEMA_STATEMENTS:
+                conn.execute(stmt)
+            if seed_demo:
+                seed_sample_data(conn)
+            conn.commit()
+        print("PostgreSQL DB 초기화 완료")
+        return
+
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     if reset and DB_PATH.exists():
         DB_PATH.unlink()
 
