@@ -486,21 +486,51 @@
           <span class="step-indicator">2 / 2</span>
         `;
       } else if (state.screen === "journal") {
+        const cropLabel = state.bootstrap.my_crop?.crop_name;
         topBar.innerHTML = `
           <span class="brand-title">성장 일지</span>
-          <span class="header-pill header-pill-green">${escapeHtml(state.bootstrap.my_crop.crop_name)}</span>
+          ${cropLabel ? `<span class="header-pill header-pill-green">${escapeHtml(cropLabel)}</span>` : ""}
         `;
       } else if (state.screen === "community") {
-        const cropName = state.bootstrap.my_crop?.crop_name || "방울토마토";
+        const cropName = state.bootstrap.my_crop?.crop_name;
         topBar.innerHTML = `
           <span class="brand-title">커뮤니티</span>
-          <span class="header-pill header-pill-green">${escapeHtml(cropName)} 모임</span>
+          ${cropName ? `<span class="header-pill header-pill-green">${escapeHtml(cropName)} 모임</span>` : ""}
         `;
       }
     }
 
+    function renderNoCropPrompt(title, description) {
+      return `
+        <div class="crop-card" style="padding:26px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;">
+          <div class="crop-hero-pictogram">${getCropPictogramSvg("", 46)}</div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <h2 style="font-size:17px;font-weight:700;color:var(--text-primary);">${escapeHtml(title)}</h2>
+            <p class="page-sub" style="margin:0;">${escapeHtml(description)}</p>
+          </div>
+          <button type="button" class="primary-btn" onclick="openAddCropModal()">
+            <img src="/static/assets/icon-plus.svg" alt="" width="19" height="19" />
+            <span>식물 추가하기</span>
+          </button>
+        </div>
+      `;
+    }
+
     function renderHomeScreen() {
       const { today_label, my_crop, my_crops, logs } = state.bootstrap;
+      if (!my_crop) {
+        return `
+          <div class="page-intro">
+            <span class="eyebrow">${escapeHtml(today_label)} · ${escapeHtml(state.bootstrap.me?.nickname || "")}님</span>
+            <h1 class="page-heading">오늘의 재배 노트</h1>
+            <p class="page-sub">키우는 식물을 추가해 첫 기록을 시작해 보세요.</p>
+          </div>
+          ${renderNoCropPrompt(
+            "아직 등록된 식물이 없어요",
+            "식물을 추가하면 물 주기, 성장 일지, AI 잎 점검, 맞춤 관리 팁을 바로 사용할 수 있어요."
+          )}
+        `;
+      }
       const recentLog = logs.find((l) => l.short_date_label === "12월 1일") || logs[0];
       const recentStatus = recentLog?.inspection
         ? (recentLog.inspection.status === "normal" ? "특이사항 없음" : "확인 필요")
@@ -633,6 +663,19 @@
 
     function renderRecordScreen() {
       const { my_crop } = state.bootstrap;
+      if (!my_crop) {
+        return `
+          <div class="page-intro">
+            <span class="eyebrow">새 기록</span>
+            <h1 class="page-heading">오늘의 변화를 남겨요</h1>
+            <p class="page-sub">먼저 기록할 식물을 등록해 주세요.</p>
+          </div>
+          ${renderNoCropPrompt(
+            "등록된 식물이 없어요",
+            "식물을 먼저 추가해야 물 주기와 잎 사진 점검을 기록할 수 있어요."
+          )}
+        `;
+      }
       const wateringTipSummary = my_crop.care_tips?.watering?.summary || "";
       const amountChips = ["조금", "적당히", "흠뻑"].map((amt) => `
         <button type="button" class="watering-amount-chip ${state.draft.wateringAmount === amt ? "active" : ""}" onclick="setDraftWateringAmount('${amt}')">
@@ -902,6 +945,19 @@
 
     function renderJournalScreen() {
       const { my_crop, logs } = state.bootstrap;
+      if (!my_crop) {
+        return `
+          <div class="page-intro">
+            <span class="eyebrow">성장 일지</span>
+            <h1 class="page-heading">작은 변화의 기록</h1>
+            <p class="page-sub">식물을 추가하면 날짜별 성장 일지가 여기에 모여요.</p>
+          </div>
+          ${renderNoCropPrompt(
+            "아직 식물이 없어요",
+            "첫 식물을 추가하고 물 주기와 성장 기록을 남겨보세요."
+          )}
+        `;
+      }
       const wateredLogs = logs.filter((l) => Boolean(l.watered));
       const latestWatered = wateredLogs[0] || null;
       const activeFilter = state.journalFilter || "all";
@@ -1019,7 +1075,20 @@
 
     function renderCommunityScreen() {
       const { growers, posts, my_crop } = state.bootstrap;
-      const cropName = my_crop?.crop_name || "방울토마토";
+      if (!my_crop) {
+        return `
+          <div class="page-intro">
+            <span class="eyebrow">커뮤니티</span>
+            <h1 class="page-heading">함께 키우는 이야기</h1>
+            <p class="page-sub">식물을 등록하면 같은 식물을 키우는 재배자들을 만날 수 있어요.</p>
+          </div>
+          ${renderNoCropPrompt(
+            "먼저 식물을 추가해 주세요",
+            "등록한 식물에 맞춰 같은 작물 재배자 모임이 연결됩니다."
+          )}
+        `;
+      }
+      const cropName = my_crop.crop_name;
 
       const growersHtml = growers.length > 0
         ? growers.map((g, idx) => `
@@ -1636,8 +1705,7 @@
     function openAddCropModal() {
       const presets = (state.bootstrap.available_crops || []).map((c) => c.name);
       const wrap = document.getElementById("add-crop-presets");
-      const defaultChoice = presets.find((n) => n !== "방울토마토") || presets[0] || "상추";
-      document.getElementById("add-crop-name").value = defaultChoice;
+      document.getElementById("add-crop-name").value = "";
       document.getElementById("add-crop-nickname").value = "";
       document.getElementById("add-crop-location").value = "베란다";
       document.getElementById("add-crop-date").value = state.bootstrap.today_iso || "";
@@ -1645,7 +1713,7 @@
 
       wrap.innerHTML = [
         ...presets.map((name) => `
-          <button type="button" class="preset-chip ${name === defaultChoice ? "active" : ""}" onclick="pickCropPreset('${escapeHtml(name)}', this)">
+          <button type="button" class="preset-chip" onclick="pickCropPreset('${escapeHtml(name)}', this)">
             ${escapeHtml(name)}
           </button>
         `),
@@ -1708,7 +1776,7 @@
 
       const delBtn = document.getElementById("delete-crop-btn");
       if (delBtn) {
-        delBtn.classList.toggle("hidden", (state.bootstrap.my_crops || []).length <= 1);
+        delBtn.classList.remove("hidden");
       }
       document.getElementById("edit-crop-modal").classList.remove("hidden");
     }

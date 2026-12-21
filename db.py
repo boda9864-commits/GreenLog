@@ -627,36 +627,6 @@ def create_user(
             ),
         )
         user_id = int(cur.lastrowid)
-
-        crop_row = conn.execute(
-            "SELECT id FROM crops WHERE name = '방울토마토' LIMIT 1"
-        ).fetchone()
-        if crop_row is None:
-            cur.execute(
-                "INSERT INTO crops (name, description, care_guide) VALUES (?, ?, ?)",
-                ("방울토마토", "가정용 방울토마토입니다.", "햇빛과 물주기를 기록해 보세요."),
-            )
-            crop_id = int(cur.lastrowid)
-        else:
-            crop_id = int(crop_row["id"])
-
-        cur.execute(
-            """
-            INSERT INTO user_crops (
-                user_id, crop_id, nickname, location, started_at, growth_stage, hero_image_path
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                user_id,
-                crop_id,
-                "방울토마토",
-                clean_location,
-                date.today().isoformat(),
-                "모종",
-                "",
-            ),
-        )
         conn.commit()
     return user_id
 
@@ -988,14 +958,8 @@ def update_user_crop(
 
 
 def delete_user_crop(user_id: int, user_crop_id: int) -> tuple[bool, str]:
-    """내 작물을 삭제합니다 (최소 1개는 유지)."""
+    """내 작물을 삭제합니다."""
     with get_conn() as conn:
-        count = conn.execute(
-            "SELECT COUNT(*) FROM user_crops WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()[0]
-        if count <= 1:
-            return False, "최소 1개의 식물은 등록되어 있어야 합니다."
         cur = conn.execute(
             "DELETE FROM user_crops WHERE id = ? AND user_id = ?",
             (user_crop_id, user_id),
